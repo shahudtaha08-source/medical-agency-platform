@@ -1,0 +1,38 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# next.js
+frontend/.next/
+frontend/out/
+
+# nest / build output
+backend/dist/
+shared/dist/
+
+# env
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# prisma
+backend/prisma/*.db
+
+# logs
+*.log
+npm-debug.log*
+logs/
+
+# os / editor
+.DS_Store
+.vscode/
+.idea/
+
+# docker
+docker-compose.override.yml
+
+# misc
+coverage/
+*.tsbuildinfo

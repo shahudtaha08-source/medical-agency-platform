@@ -1,0 +1,1317 @@
+{
+  "database_identity": {
+    "current_database": "medical_agency_platform",
+    "current_schema": "public",
+    "current_user": "postgres"
+  },
+  "public_tables": [
+    {
+      "table_name": "_prisma_migrations"
+    },
+    {
+      "table_name": "app_meta"
+    },
+    {
+      "table_name": "import_batches"
+    },
+    {
+      "table_name": "inventory_batches"
+    },
+    {
+      "table_name": "manufacturers"
+    },
+    {
+      "table_name": "medicines"
+    },
+    {
+      "table_name": "stock_movements"
+    },
+    {
+      "table_name": "suppliers"
+    }
+  ],
+  "columns": [
+    {
+      "table": "app_meta",
+      "status": "OK",
+      "columns": [
+        {
+          "table": "app_meta",
+          "column": "id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": "nextval('app_meta_id_seq'::regclass)",
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "app_meta",
+          "column": "key",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "app_meta",
+          "column": "value",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "app_meta",
+          "column": "updated_at",
+          "data_type": "timestamp without time zone",
+          "udt_name": "timestamp",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        }
+      ]
+    },
+    {
+      "table": "manufacturers",
+      "status": "OK",
+      "columns": [
+        {
+          "table": "manufacturers",
+          "column": "id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": "nextval('manufacturers_id_seq'::regclass)",
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "manufacturers",
+          "column": "name",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "manufacturers",
+          "column": "created_at",
+          "data_type": "timestamp without time zone",
+          "udt_name": "timestamp",
+          "nullable": "NO",
+          "default": "CURRENT_TIMESTAMP",
+          "precision": null,
+          "scale": null
+        }
+      ]
+    },
+    {
+      "table": "medicines",
+      "status": "OK",
+      "columns": [
+        {
+          "table": "medicines",
+          "column": "id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": "nextval('medicines_id_seq'::regclass)",
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "medicines",
+          "column": "name",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "manufacturer_id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": null,
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "medicines",
+          "column": "mrp",
+          "data_type": "numeric",
+          "udt_name": "numeric",
+          "nullable": "NO",
+          "default": null,
+          "precision": 12,
+          "scale": 2
+        },
+        {
+          "table": "medicines",
+          "column": "is_discontinued",
+          "data_type": "boolean",
+          "udt_name": "bool",
+          "nullable": "NO",
+          "default": "false",
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "price_on_request",
+          "data_type": "boolean",
+          "udt_name": "bool",
+          "nullable": "NO",
+          "default": "false",
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "pack_form",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "pack_container",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "pack_quantity",
+          "data_type": "numeric",
+          "udt_name": "numeric",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "pack_unit",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "pack_size_raw",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "composition1",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "composition2",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "created_at",
+          "data_type": "timestamp without time zone",
+          "udt_name": "timestamp",
+          "nullable": "NO",
+          "default": "CURRENT_TIMESTAMP",
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "updated_at",
+          "data_type": "timestamp without time zone",
+          "udt_name": "timestamp",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "ingredient_name",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "strength_value",
+          "data_type": "numeric",
+          "udt_name": "numeric",
+          "nullable": "YES",
+          "default": null,
+          "precision": 10,
+          "scale": 3
+        },
+        {
+          "table": "medicines",
+          "column": "strength_unit",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "composition_parsed",
+          "data_type": "boolean",
+          "udt_name": "bool",
+          "nullable": "NO",
+          "default": "false",
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "medicines",
+          "column": "product_family",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        }
+      ]
+    },
+    {
+      "table": "import_batches",
+      "status": "OK",
+      "columns": [
+        {
+          "table": "import_batches",
+          "column": "id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": "nextval('import_batches_id_seq'::regclass)",
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "import_batches",
+          "column": "source_file",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "import_batches",
+          "column": "status",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "NO",
+          "default": "'running'::text",
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "import_batches",
+          "column": "total_rows",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "YES",
+          "default": null,
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "import_batches",
+          "column": "rows_imported",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": "0",
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "import_batches",
+          "column": "rows_failed",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": "0",
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "import_batches",
+          "column": "last_processed_id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": "0",
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "import_batches",
+          "column": "error_log",
+          "data_type": "jsonb",
+          "udt_name": "jsonb",
+          "nullable": "NO",
+          "default": "'[]'::jsonb",
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "import_batches",
+          "column": "stats",
+          "data_type": "jsonb",
+          "udt_name": "jsonb",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "import_batches",
+          "column": "started_at",
+          "data_type": "timestamp without time zone",
+          "udt_name": "timestamp",
+          "nullable": "NO",
+          "default": "CURRENT_TIMESTAMP",
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "import_batches",
+          "column": "finished_at",
+          "data_type": "timestamp without time zone",
+          "udt_name": "timestamp",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        }
+      ]
+    },
+    {
+      "table": "suppliers",
+      "status": "OK",
+      "columns": [
+        {
+          "table": "suppliers",
+          "column": "id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": "nextval('suppliers_id_seq'::regclass)",
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "suppliers",
+          "column": "name",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "suppliers",
+          "column": "created_at",
+          "data_type": "timestamp without time zone",
+          "udt_name": "timestamp",
+          "nullable": "NO",
+          "default": "CURRENT_TIMESTAMP",
+          "precision": null,
+          "scale": null
+        }
+      ]
+    },
+    {
+      "table": "inventory_batches",
+      "status": "OK",
+      "columns": [
+        {
+          "table": "inventory_batches",
+          "column": "id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": "nextval('inventory_batches_id_seq'::regclass)",
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "inventory_batches",
+          "column": "medicine_id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": null,
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "inventory_batches",
+          "column": "batch_number",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "inventory_batches",
+          "column": "expiry_date",
+          "data_type": "date",
+          "udt_name": "date",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "inventory_batches",
+          "column": "quantity",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": null,
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "inventory_batches",
+          "column": "purchase_price",
+          "data_type": "numeric",
+          "udt_name": "numeric",
+          "nullable": "NO",
+          "default": null,
+          "precision": 12,
+          "scale": 2
+        },
+        {
+          "table": "inventory_batches",
+          "column": "selling_price",
+          "data_type": "numeric",
+          "udt_name": "numeric",
+          "nullable": "NO",
+          "default": null,
+          "precision": 12,
+          "scale": 2
+        },
+        {
+          "table": "inventory_batches",
+          "column": "minimum_stock_threshold",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": "0",
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "inventory_batches",
+          "column": "supplier_id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "YES",
+          "default": null,
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "inventory_batches",
+          "column": "created_at",
+          "data_type": "timestamp without time zone",
+          "udt_name": "timestamp",
+          "nullable": "NO",
+          "default": "CURRENT_TIMESTAMP",
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "inventory_batches",
+          "column": "updated_at",
+          "data_type": "timestamp without time zone",
+          "udt_name": "timestamp",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        }
+      ]
+    },
+    {
+      "table": "stock_movements",
+      "status": "OK",
+      "columns": [
+        {
+          "table": "stock_movements",
+          "column": "id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": "nextval('stock_movements_id_seq'::regclass)",
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "stock_movements",
+          "column": "inventory_batch_id",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": null,
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "stock_movements",
+          "column": "type",
+          "data_type": "USER-DEFINED",
+          "udt_name": "MovementType",
+          "nullable": "NO",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "stock_movements",
+          "column": "delta",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": null,
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "stock_movements",
+          "column": "quantity_before",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": null,
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "stock_movements",
+          "column": "quantity_after",
+          "data_type": "integer",
+          "udt_name": "int4",
+          "nullable": "NO",
+          "default": null,
+          "precision": 32,
+          "scale": 0
+        },
+        {
+          "table": "stock_movements",
+          "column": "notes",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "stock_movements",
+          "column": "reference_number",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "stock_movements",
+          "column": "performed_by",
+          "data_type": "text",
+          "udt_name": "text",
+          "nullable": "YES",
+          "default": null,
+          "precision": null,
+          "scale": null
+        },
+        {
+          "table": "stock_movements",
+          "column": "created_at",
+          "data_type": "timestamp without time zone",
+          "udt_name": "timestamp",
+          "nullable": "NO",
+          "default": "CURRENT_TIMESTAMP",
+          "precision": null,
+          "scale": null
+        }
+      ]
+    },
+    {
+      "table": "users",
+      "status": "TABLE DOES NOT EXIST"
+    }
+  ],
+  "enums": [
+    {
+      "enum_name": "MovementType",
+      "enum_values": [
+        "INWARD",
+        "OUTWARD",
+        "ADJUSTMENT"
+      ],
+      "enum_order": [
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "foreign_keys": [
+    {
+      "table_name": "inventory_batches",
+      "constraint_name": "inventory_batches_medicine_id_fkey",
+      "local_columns": [
+        "medicine_id"
+      ],
+      "referenced_table": "medicines",
+      "referenced_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "CASCADE",
+      "definition": "FOREIGN KEY (medicine_id) REFERENCES medicines(id) ON UPDATE CASCADE ON DELETE RESTRICT"
+    },
+    {
+      "table_name": "inventory_batches",
+      "constraint_name": "inventory_batches_supplier_id_fkey",
+      "local_columns": [
+        "supplier_id"
+      ],
+      "referenced_table": "suppliers",
+      "referenced_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL",
+      "on_update": "CASCADE",
+      "definition": "FOREIGN KEY (supplier_id) REFERENCES suppliers(id) ON UPDATE CASCADE ON DELETE SET NULL"
+    },
+    {
+      "table_name": "medicines",
+      "constraint_name": "medicines_manufacturer_id_fkey",
+      "local_columns": [
+        "manufacturer_id"
+      ],
+      "referenced_table": "manufacturers",
+      "referenced_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT",
+      "on_update": "CASCADE",
+      "definition": "FOREIGN KEY (manufacturer_id) REFERENCES manufacturers(id) ON UPDATE CASCADE ON DELETE RESTRICT"
+    },
+    {
+      "table_name": "stock_movements",
+      "constraint_name": "stock_movements_inventory_batch_id_fkey",
+      "local_columns": [
+        "inventory_batch_id"
+      ],
+      "referenced_table": "inventory_batches",
+      "referenced_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE",
+      "on_update": "CASCADE",
+      "definition": "FOREIGN KEY (inventory_batch_id) REFERENCES inventory_batches(id) ON UPDATE CASCADE ON DELETE CASCADE"
+    }
+  ],
+  "unique_constraints": [
+    {
+      "table_name": "manufacturers",
+      "constraint_name": "manufacturers_name_key",
+      "definition": "UNIQUE (name)"
+    },
+    {
+      "table_name": "pg_am",
+      "constraint_name": "pg_am_name_index",
+      "definition": "UNIQUE (amname)"
+    },
+    {
+      "table_name": "pg_amop",
+      "constraint_name": "pg_amop_fam_strat_index",
+      "definition": "UNIQUE (amopfamily, amoplefttype, amoprighttype, amopstrategy)"
+    },
+    {
+      "table_name": "pg_amop",
+      "constraint_name": "pg_amop_opr_fam_index",
+      "definition": "UNIQUE (amopopr, amoppurpose, amopfamily)"
+    },
+    {
+      "table_name": "pg_amproc",
+      "constraint_name": "pg_amproc_fam_proc_index",
+      "definition": "UNIQUE (amprocfamily, amproclefttype, amprocrighttype, amprocnum)"
+    },
+    {
+      "table_name": "pg_attrdef",
+      "constraint_name": "pg_attrdef_adrelid_adnum_index",
+      "definition": "UNIQUE (adrelid, adnum)"
+    },
+    {
+      "table_name": "pg_attribute",
+      "constraint_name": "pg_attribute_relid_attnam_index",
+      "definition": "UNIQUE (attrelid, attname)"
+    },
+    {
+      "table_name": "pg_auth_members",
+      "constraint_name": "pg_auth_members_member_role_index",
+      "definition": "UNIQUE (member, roleid, grantor)"
+    },
+    {
+      "table_name": "pg_auth_members",
+      "constraint_name": "pg_auth_members_role_member_index",
+      "definition": "UNIQUE (roleid, member, grantor)"
+    },
+    {
+      "table_name": "pg_authid",
+      "constraint_name": "pg_authid_rolname_index",
+      "definition": "UNIQUE (rolname)"
+    },
+    {
+      "table_name": "pg_cast",
+      "constraint_name": "pg_cast_source_target_index",
+      "definition": "UNIQUE (castsource, casttarget)"
+    },
+    {
+      "table_name": "pg_class",
+      "constraint_name": "pg_class_relname_nsp_index",
+      "definition": "UNIQUE (relname, relnamespace)"
+    },
+    {
+      "table_name": "pg_collation",
+      "constraint_name": "pg_collation_name_enc_nsp_index",
+      "definition": "UNIQUE (collname, collencoding, collnamespace)"
+    },
+    {
+      "table_name": "pg_constraint",
+      "constraint_name": "pg_constraint_conrelid_contypid_conname_index",
+      "definition": "UNIQUE (conrelid, contypid, conname)"
+    },
+    {
+      "table_name": "pg_conversion",
+      "constraint_name": "pg_conversion_default_index",
+      "definition": "UNIQUE (connamespace, conforencoding, contoencoding, oid)"
+    },
+    {
+      "table_name": "pg_conversion",
+      "constraint_name": "pg_conversion_name_nsp_index",
+      "definition": "UNIQUE (conname, connamespace)"
+    },
+    {
+      "table_name": "pg_database",
+      "constraint_name": "pg_database_datname_index",
+      "definition": "UNIQUE (datname)"
+    },
+    {
+      "table_name": "pg_default_acl",
+      "constraint_name": "pg_default_acl_role_nsp_obj_index",
+      "definition": "UNIQUE (defaclrole, defaclnamespace, defaclobjtype)"
+    },
+    {
+      "table_name": "pg_enum",
+      "constraint_name": "pg_enum_typid_label_index",
+      "definition": "UNIQUE (enumtypid, enumlabel)"
+    },
+    {
+      "table_name": "pg_enum",
+      "constraint_name": "pg_enum_typid_sortorder_index",
+      "definition": "UNIQUE (enumtypid, enumsortorder)"
+    },
+    {
+      "table_name": "pg_event_trigger",
+      "constraint_name": "pg_event_trigger_evtname_index",
+      "definition": "UNIQUE (evtname)"
+    },
+    {
+      "table_name": "pg_extension",
+      "constraint_name": "pg_extension_name_index",
+      "definition": "UNIQUE (extname)"
+    },
+    {
+      "table_name": "pg_foreign_data_wrapper",
+      "constraint_name": "pg_foreign_data_wrapper_name_index",
+      "definition": "UNIQUE (fdwname)"
+    },
+    {
+      "table_name": "pg_foreign_server",
+      "constraint_name": "pg_foreign_server_name_index",
+      "definition": "UNIQUE (srvname)"
+    },
+    {
+      "table_name": "pg_language",
+      "constraint_name": "pg_language_name_index",
+      "definition": "UNIQUE (lanname)"
+    },
+    {
+      "table_name": "pg_namespace",
+      "constraint_name": "pg_namespace_nspname_index",
+      "definition": "UNIQUE (nspname)"
+    },
+    {
+      "table_name": "pg_opclass",
+      "constraint_name": "pg_opclass_am_name_nsp_index",
+      "definition": "UNIQUE (opcmethod, opcname, opcnamespace)"
+    },
+    {
+      "table_name": "pg_operator",
+      "constraint_name": "pg_operator_oprname_l_r_n_index",
+      "definition": "UNIQUE (oprname, oprleft, oprright, oprnamespace)"
+    },
+    {
+      "table_name": "pg_opfamily",
+      "constraint_name": "pg_opfamily_am_name_nsp_index",
+      "definition": "UNIQUE (opfmethod, opfname, opfnamespace)"
+    },
+    {
+      "table_name": "pg_parameter_acl",
+      "constraint_name": "pg_parameter_acl_parname_index",
+      "definition": "UNIQUE (parname)"
+    },
+    {
+      "table_name": "pg_policy",
+      "constraint_name": "pg_policy_polrelid_polname_index",
+      "definition": "UNIQUE (polrelid, polname)"
+    },
+    {
+      "table_name": "pg_proc",
+      "constraint_name": "pg_proc_proname_args_nsp_index",
+      "definition": "UNIQUE (proname, proargtypes, pronamespace)"
+    },
+    {
+      "table_name": "pg_publication",
+      "constraint_name": "pg_publication_pubname_index",
+      "definition": "UNIQUE (pubname)"
+    },
+    {
+      "table_name": "pg_publication_namespace",
+      "constraint_name": "pg_publication_namespace_pnnspid_pnpubid_index",
+      "definition": "UNIQUE (pnnspid, pnpubid)"
+    },
+    {
+      "table_name": "pg_publication_rel",
+      "constraint_name": "pg_publication_rel_prrelid_prpubid_index",
+      "definition": "UNIQUE (prrelid, prpubid)"
+    },
+    {
+      "table_name": "pg_range",
+      "constraint_name": "pg_range_rngmultitypid_index",
+      "definition": "UNIQUE (rngmultitypid)"
+    },
+    {
+      "table_name": "pg_replication_origin",
+      "constraint_name": "pg_replication_origin_roname_index",
+      "definition": "UNIQUE (roname)"
+    },
+    {
+      "table_name": "pg_rewrite",
+      "constraint_name": "pg_rewrite_rel_rulename_index",
+      "definition": "UNIQUE (ev_class, rulename)"
+    },
+    {
+      "table_name": "pg_statistic_ext",
+      "constraint_name": "pg_statistic_ext_name_index",
+      "definition": "UNIQUE (stxname, stxnamespace)"
+    },
+    {
+      "table_name": "pg_subscription",
+      "constraint_name": "pg_subscription_subname_index",
+      "definition": "UNIQUE (subdbid, subname)"
+    },
+    {
+      "table_name": "pg_tablespace",
+      "constraint_name": "pg_tablespace_spcname_index",
+      "definition": "UNIQUE (spcname)"
+    },
+    {
+      "table_name": "pg_transform",
+      "constraint_name": "pg_transform_type_lang_index",
+      "definition": "UNIQUE (trftype, trflang)"
+    },
+    {
+      "table_name": "pg_trigger",
+      "constraint_name": "pg_trigger_tgrelid_tgname_index",
+      "definition": "UNIQUE (tgrelid, tgname)"
+    },
+    {
+      "table_name": "pg_ts_config",
+      "constraint_name": "pg_ts_config_cfgname_index",
+      "definition": "UNIQUE (cfgname, cfgnamespace)"
+    },
+    {
+      "table_name": "pg_ts_dict",
+      "constraint_name": "pg_ts_dict_dictname_index",
+      "definition": "UNIQUE (dictname, dictnamespace)"
+    },
+    {
+      "table_name": "pg_ts_parser",
+      "constraint_name": "pg_ts_parser_prsname_index",
+      "definition": "UNIQUE (prsname, prsnamespace)"
+    },
+    {
+      "table_name": "pg_ts_template",
+      "constraint_name": "pg_ts_template_tmplname_index",
+      "definition": "UNIQUE (tmplname, tmplnamespace)"
+    },
+    {
+      "table_name": "pg_type",
+      "constraint_name": "pg_type_typname_nsp_index",
+      "definition": "UNIQUE (typname, typnamespace)"
+    },
+    {
+      "table_name": "pg_user_mapping",
+      "constraint_name": "pg_user_mapping_user_server_index",
+      "definition": "UNIQUE (umuser, umserver)"
+    }
+  ],
+  "indexes": [
+    {
+      "table_name": "_prisma_migrations",
+      "index_name": "_prisma_migrations_pkey",
+      "index_definition": "CREATE UNIQUE INDEX _prisma_migrations_pkey ON public._prisma_migrations USING btree (id)"
+    },
+    {
+      "table_name": "app_meta",
+      "index_name": "app_meta_key_key",
+      "index_definition": "CREATE UNIQUE INDEX app_meta_key_key ON public.app_meta USING btree (key)"
+    },
+    {
+      "table_name": "app_meta",
+      "index_name": "app_meta_pkey",
+      "index_definition": "CREATE UNIQUE INDEX app_meta_pkey ON public.app_meta USING btree (id)"
+    },
+    {
+      "table_name": "import_batches",
+      "index_name": "import_batches_pkey",
+      "index_definition": "CREATE UNIQUE INDEX import_batches_pkey ON public.import_batches USING btree (id)"
+    },
+    {
+      "table_name": "import_batches",
+      "index_name": "import_batches_source_file_status_idx",
+      "index_definition": "CREATE INDEX import_batches_source_file_status_idx ON public.import_batches USING btree (source_file, status)"
+    },
+    {
+      "table_name": "inventory_batches",
+      "index_name": "inventory_batches_batch_number_idx",
+      "index_definition": "CREATE INDEX inventory_batches_batch_number_idx ON public.inventory_batches USING btree (batch_number)"
+    },
+    {
+      "table_name": "inventory_batches",
+      "index_name": "inventory_batches_expiry_date_idx",
+      "index_definition": "CREATE INDEX inventory_batches_expiry_date_idx ON public.inventory_batches USING btree (expiry_date)"
+    },
+    {
+      "table_name": "inventory_batches",
+      "index_name": "inventory_batches_medicine_id_batch_number_key",
+      "index_definition": "CREATE UNIQUE INDEX inventory_batches_medicine_id_batch_number_key ON public.inventory_batches USING btree (medicine_id, batch_number)"
+    },
+    {
+      "table_name": "inventory_batches",
+      "index_name": "inventory_batches_medicine_id_idx",
+      "index_definition": "CREATE INDEX inventory_batches_medicine_id_idx ON public.inventory_batches USING btree (medicine_id)"
+    },
+    {
+      "table_name": "inventory_batches",
+      "index_name": "inventory_batches_pkey",
+      "index_definition": "CREATE UNIQUE INDEX inventory_batches_pkey ON public.inventory_batches USING btree (id)"
+    },
+    {
+      "table_name": "inventory_batches",
+      "index_name": "inventory_batches_supplier_id_idx",
+      "index_definition": "CREATE INDEX inventory_batches_supplier_id_idx ON public.inventory_batches USING btree (supplier_id)"
+    },
+    {
+      "table_name": "manufacturers",
+      "index_name": "manufacturers_name_key",
+      "index_definition": "CREATE UNIQUE INDEX manufacturers_name_key ON public.manufacturers USING btree (name)"
+    },
+    {
+      "table_name": "manufacturers",
+      "index_name": "manufacturers_pkey",
+      "index_definition": "CREATE UNIQUE INDEX manufacturers_pkey ON public.manufacturers USING btree (id)"
+    },
+    {
+      "table_name": "medicines",
+      "index_name": "medicines_alternatives_idx",
+      "index_definition": "CREATE INDEX medicines_alternatives_idx ON public.medicines USING btree (ingredient_name, strength_value, strength_unit)"
+    },
+    {
+      "table_name": "medicines",
+      "index_name": "medicines_manufacturer_id_idx",
+      "index_definition": "CREATE INDEX medicines_manufacturer_id_idx ON public.medicines USING btree (manufacturer_id)"
+    },
+    {
+      "table_name": "medicines",
+      "index_name": "medicines_name_idx",
+      "index_definition": "CREATE INDEX medicines_name_idx ON public.medicines USING btree (name)"
+    },
+    {
+      "table_name": "medicines",
+      "index_name": "medicines_pack_form_idx",
+      "index_definition": "CREATE INDEX medicines_pack_form_idx ON public.medicines USING btree (pack_form)"
+    },
+    {
+      "table_name": "medicines",
+      "index_name": "medicines_pkey",
+      "index_definition": "CREATE UNIQUE INDEX medicines_pkey ON public.medicines USING btree (id)"
+    },
+    {
+      "table_name": "medicines",
+      "index_name": "medicines_variants_idx",
+      "index_definition": "CREATE INDEX medicines_variants_idx ON public.medicines USING btree (manufacturer_id, product_family)"
+    },
+    {
+      "table_name": "stock_movements",
+      "index_name": "stock_movements_created_at_idx",
+      "index_definition": "CREATE INDEX stock_movements_created_at_idx ON public.stock_movements USING btree (created_at)"
+    },
+    {
+      "table_name": "stock_movements",
+      "index_name": "stock_movements_inventory_batch_id_idx",
+      "index_definition": "CREATE INDEX stock_movements_inventory_batch_id_idx ON public.stock_movements USING btree (inventory_batch_id)"
+    },
+    {
+      "table_name": "stock_movements",
+      "index_name": "stock_movements_pkey",
+      "index_definition": "CREATE UNIQUE INDEX stock_movements_pkey ON public.stock_movements USING btree (id)"
+    },
+    {
+      "table_name": "stock_movements",
+      "index_name": "stock_movements_type_idx",
+      "index_definition": "CREATE INDEX stock_movements_type_idx ON public.stock_movements USING btree (type)"
+    },
+    {
+      "table_name": "suppliers",
+      "index_name": "suppliers_name_key",
+      "index_definition": "CREATE UNIQUE INDEX suppliers_name_key ON public.suppliers USING btree (name)"
+    },
+    {
+      "table_name": "suppliers",
+      "index_name": "suppliers_pkey",
+      "index_definition": "CREATE UNIQUE INDEX suppliers_pkey ON public.suppliers USING btree (id)"
+    }
+  ],
+  "row_counts": [
+    {
+      "table": "app_meta",
+      "count": 0
+    },
+    {
+      "table": "manufacturers",
+      "count": 7648
+    },
+    {
+      "table": "medicines",
+      "count": 253973
+    },
+    {
+      "table": "import_batches",
+      "count": 1
+    },
+    {
+      "table": "suppliers",
+      "count": 0
+    },
+    {
+      "table": "inventory_batches",
+      "count": 0
+    },
+    {
+      "table": "stock_movements",
+      "count": 0
+    },
+    {
+      "table": "users",
+      "count": "NOT EXISTS"
+    }
+  ],
+  "sequences": [
+    {
+      "sequence": "app_meta_id_seq",
+      "table": "app_meta",
+      "column": "id",
+      "last_value": null,
+      "is_called": null,
+      "max_id": null
+    },
+    {
+      "sequence": "import_batches_id_seq",
+      "table": "import_batches",
+      "column": "id",
+      "last_value": "1",
+      "is_called": null,
+      "max_id": "1"
+    },
+    {
+      "sequence": "inventory_batches_id_seq",
+      "table": "inventory_batches",
+      "column": "id",
+      "last_value": "2",
+      "is_called": null,
+      "max_id": null
+    },
+    {
+      "sequence": "manufacturers_id_seq",
+      "table": "manufacturers",
+      "column": "id",
+      "last_value": "7648",
+      "is_called": null,
+      "max_id": "7648"
+    },
+    {
+      "sequence": "medicines_id_seq",
+      "table": "medicines",
+      "column": "id",
+      "last_value": "253973",
+      "is_called": null,
+      "max_id": "253973"
+    },
+    {
+      "sequence": "stock_movements_id_seq",
+      "table": "stock_movements",
+      "column": "id",
+      "last_value": null,
+      "is_called": null,
+      "max_id": null
+    },
+    {
+      "sequence": "suppliers_id_seq",
+      "table": "suppliers",
+      "column": "id",
+      "last_value": null,
+      "is_called": null,
+      "max_id": null
+    }
+  ],
+  "migration_metadata": [
+    {
+      "migration_name": "20260806000000_add_medicine_catalog",
+      "checksum": "1c0473bdd154641d6cd3fd96d283aba9ec1aa0d45613dfc2488737d7159e27f5",
+      "started_at": "2026-08-07T16:45:43.919Z",
+      "finished_at": "2026-08-07T16:45:44.134Z",
+      "rolled_back_at": null,
+      "applied_steps_count": 1,
+      "logs": null
+    },
+    {
+      "migration_name": "20260807164545_init",
+      "checksum": "aaac099ec794d06ad410d2192dd3b1a33e78ad644f3f80ca2789659e0d447fba",
+      "started_at": "2026-08-07T16:45:45.563Z",
+      "finished_at": "2026-08-07T16:45:45.624Z",
+      "rolled_back_at": null,
+      "applied_steps_count": 1,
+      "logs": null
+    },
+    {
+      "migration_name": "20260808000000_add_composition_structure",
+      "checksum": "5581bcea0e36c5331c2ca4c100eb90449717ac7a346833e3cd9c2a78f764c363",
+      "started_at": "2026-08-11T10:46:17.362Z",
+      "finished_at": "2026-08-11T10:46:17.458Z",
+      "rolled_back_at": null,
+      "applied_steps_count": 1,
+      "logs": null
+    },
+    {
+      "migration_name": "20260811000000_add_inventory",
+      "checksum": "da9f4157a1ddac60f73531bb0f31fecd146d5ec60f6e8ca65de4edad4d8747bb",
+      "started_at": "2026-08-11T11:50:52.213Z",
+      "finished_at": "2026-08-11T11:50:52.277Z",
+      "rolled_back_at": null,
+      "applied_steps_count": 1,
+      "logs": null
+    },
+    {
+      "migration_name": "20260811120000_add_stock_movements",
+      "checksum": "07a465b48816f66031607094bc6c7d348720b85005365b42b2ceb8da8bb9e8b9",
+      "started_at": "2026-08-11T12:42:07.729Z",
+      "finished_at": "2026-08-11T12:42:07.808Z",
+      "rolled_back_at": null,
+      "applied_steps_count": 1,
+      "logs": null
+    },
+    {
+      "migration_name": "20260814035602_add_auth_foundation",
+      "checksum": "4ed78757d3e0a4d250c4d5dfa067bcaa33a9d407ed0f55f191ca55ac2a5daef5",
+      "started_at": "2026-08-14T03:56:02.600Z",
+      "finished_at": "2026-08-14T03:56:02.623Z",
+      "rolled_back_at": null,
+      "applied_steps_count": 1,
+      "logs": null
+    }
+  ],
+  "local_prisma_schema": "// Prisma schema — structure-only for now.\n// Business models (medicines, inventory, orders, etc.) are intentionally\n// NOT included yet, per current phase scope. This schema exists so the\n// Prisma toolchain (generate / migrate / studio) is wired up and runnable\n// from day one.\n\ngenerator client {\n  provider = \"prisma-client-js\"\n}\n\ndatasource db {\n  provider = \"postgresql\"\n  url      = env(\"DATABASE_URL\")\n}\n\n// ============================================================\n// Authentication foundation — Chunk 1. Standalone, no dependency\n// on Medicine/Manufacturer/Supplier/InventoryBatch/StockMovement.\n// ============================================================\n\nenum Role {\n  CUSTOMER\n  STAFF\n  ADMIN\n}\n\nmodel User {\n  id           Int      @id @default(autoincrement())\n  email        String   @unique\n  passwordHash String   @map(\"password_hash\")\n  role         Role     @default(CUSTOMER)\n  fullName     String   @map(\"full_name\")\n  phone        String?\n  isActive     Boolean  @default(true) @map(\"is_active\")\n  createdAt    DateTime @default(now()) @map(\"created_at\")\n  updatedAt    DateTime @updatedAt @map(\"updated_at\")\n\n  @@index([role])\n  @@map(\"users\")\n}\n\n// Placeholder model so `prisma migrate dev` has something to create on the\n// very first run, proving the DB connection + migration pipeline works\n// end-to-end. Safe to remove once real business models are added.\nmodel AppMeta {\n  id        Int      @id @default(autoincrement())\n  key       String   @unique\n  value     String\n  updatedAt DateTime @updatedAt @map(\"updated_at\")\n\n  @@map(\"app_meta\")\n}\n\n// ============================================================\n// Medicine Module — matches the schema the bulk import pipeline\n// (phase1-import/) was built against. `Medicine.id` is autoincrement\n// so normal CRUD `create` works; the bulk importer inserts explicit\n// ids via COPY, so after running it once against a fresh DB, resync\n// the sequence so future manual creates don't collide:\n//\n//   SELECT setval('medicines_id_seq', COALESCE((SELECT MAX(id) FROM medicines), 1));\n//\n// (Not needed on a DB that only ever goes through this API's create\n// endpoint — only relevant right after a bulk CSV import.)\n// ============================================================\n\nmodel Manufacturer {\n  id        Int        @id @default(autoincrement())\n  name      String     @unique\n  createdAt DateTime   @default(now()) @map(\"created_at\")\n  medicines Medicine[]\n\n  @@map(\"manufacturers\")\n}\n\nmodel Medicine {\n  id             Int      @id @default(autoincrement())\n  name           String\n  manufacturerId Int      @map(\"manufacturer_id\")\n  manufacturer   Manufacturer @relation(fields: [manufacturerId], references: [id])\n  mrp            Decimal  @db.Decimal(12, 2)\n  isDiscontinued Boolean  @default(false) @map(\"is_discontinued\")\n  priceOnRequest Boolean  @default(false) @map(\"price_on_request\")\n\n  packForm      String? @map(\"pack_form\")\n  packContainer String? @map(\"pack_container\")\n  packQuantity  Decimal? @map(\"pack_quantity\") @db.Decimal\n  packUnit      String?  @map(\"pack_unit\")\n  packSizeRaw   String   @map(\"pack_size_raw\")\n\n  composition1 String?\n  composition2 String?\n\n  // Structured fields derived from composition1 / name — see\n  // src/medicines/utils/composition-parser.ts and product-family-parser.ts.\n  // Populated at import time (backend/scripts/import-medicines.ts) and\n  // backfillable for pre-existing rows (backend/scripts/backfill-composition.ts).\n  // Null/false means \"not reliably parseable\" — never guessed.\n  ingredientName    String?  @map(\"ingredient_name\")\n  strengthValue     Decimal? @map(\"strength_value\") @db.Decimal(10, 3)\n  strengthUnit      String?  @map(\"strength_unit\")\n  compositionParsed Boolean  @default(false) @map(\"composition_parsed\")\n  productFamily     String?  @map(\"product_family\")\n\n  createdAt DateTime @default(now()) @map(\"created_at\")\n  updatedAt DateTime @updatedAt @map(\"updated_at\")\n\n  @@index([manufacturerId])\n  @@index([packForm])\n  @@index([name])\n  @@index([ingredientName, strengthValue, strengthUnit], name: \"medicines_alternatives_idx\")\n  @@index([manufacturerId, productFamily], name: \"medicines_variants_idx\")\n  @@map(\"medicines\")\n}\n\n// Batch tracking for backend/scripts/import-medicines.ts (streaming CSV\n// importer) and backend/scripts/backfill-composition.ts. Not written to\n// by the CRUD API.\nmodel ImportBatch {\n  id              Int       @id @default(autoincrement())\n  sourceFile      String    @map(\"source_file\")\n  status          String    @default(\"running\")\n  totalRows       Int?      @map(\"total_rows\")\n  rowsImported    Int       @default(0) @map(\"rows_imported\")\n  rowsFailed      Int       @default(0) @map(\"rows_failed\")\n  lastProcessedId Int       @default(0) @map(\"last_processed_id\")\n  errorLog        Json      @default(\"[]\") @map(\"error_log\")\n  stats           Json?\n  startedAt       DateTime  @default(now()) @map(\"started_at\")\n  finishedAt      DateTime? @map(\"finished_at\")\n\n  @@index([sourceFile, status])\n  @@map(\"import_batches\")\n}\n",
+  "local_migrations": [
+    {
+      "folder_name": "20260806000000_add_medicine_catalog",
+      "file_path": "D:\\Projects\\medical-agency-platform\\medical-agency-platform\\backend\\prisma\\migrations\\20260806000000_add_medicine_catalog\\migration.sql",
+      "sha256": "1c0473bdd154641d6cd3fd96d283aba9ec1aa0d45613dfc2488737d7159e27f5",
+      "file_size": 1998
+    },
+    {
+      "folder_name": "20260808000000_add_composition_structure",
+      "file_path": "D:\\Projects\\medical-agency-platform\\medical-agency-platform\\backend\\prisma\\migrations\\20260808000000_add_composition_structure\\migration.sql",
+      "sha256": "5581bcea0e36c5331c2ca4c100eb90449717ac7a346833e3cd9c2a78f764c363",
+      "file_size": 962
+    },
+    {
+      "folder_name": "20260812000000_add_auth_foundation",
+      "file_path": "D:\\Projects\\medical-agency-platform\\medical-agency-platform\\backend\\prisma\\migrations\\20260812000000_add_auth_foundation\\migration.sql",
+      "sha256": "8095faa907bd1a083d26ab1e2e70a059ac13eae11c9a668c4f0f61c1925a558d",
+      "file_size": 722
+    }
+  ]
+}
