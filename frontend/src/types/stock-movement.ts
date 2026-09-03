@@ -1,15 +1,27 @@
-export type StockMovementType = "IN" | "OUT" | "ADJUSTMENT";
+/**
+ * Types matching the actual Prisma StockMovement schema exactly:
+ *   type          MovementType  (INWARD | OUTWARD | ADJUSTMENT)
+ *   delta         Int           (signed: positive=inward, negative=outward, +/-=adjustment)
+ *   quantityBefore Int
+ *   quantityAfter  Int
+ *   notes         String?
+ *   referenceNumber String?
+ *   performedBy   String?
+ *   createdAt     DateTime
+ */
+
+export type MovementType = "INWARD" | "OUTWARD" | "ADJUSTMENT";
 
 export interface StockMovement {
   id: number;
   inventoryBatchId: number;
-  movementType: StockMovementType;
-  quantity: number;
+  type: MovementType;
+  delta: number;
   quantityBefore: number;
   quantityAfter: number;
-  reason: string | null;
-  referenceType: string | null;
-  referenceId: number | null;
+  notes: string | null;
+  referenceNumber: string | null;
+  performedBy: string | null;
   createdAt: string;
 }
 
@@ -23,21 +35,23 @@ export interface PaginatedMovements {
   };
 }
 
+/** POST /inventory/:id/stock-in */
 export interface StockInInput {
   quantity: number;
-  reason?: string;
-  referenceType?: string;
-  referenceId?: number;
+  notes?: string;
+  referenceNumber?: string;
 }
 
+/** POST /inventory/:id/stock-out */
 export interface StockOutInput {
   quantity: number;
-  reason?: string;
-  referenceType?: string;
-  referenceId?: number;
+  notes?: string;
+  referenceNumber?: string;
 }
 
+/** POST /inventory/:id/adjust */
 export interface AdjustStockInput {
   targetQuantity: number;
-  reason?: string;
+  notes?: string;
+  referenceNumber?: string;
 }

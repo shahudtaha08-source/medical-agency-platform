@@ -5,6 +5,8 @@ import { AppService } from "./app.service";
 import { PrismaModule } from "./prisma/prisma.module";
 import { MedicinesModule } from "./medicines/medicines.module";
 import { AuthModule } from "./auth/auth.module";
+import { InventoryModule } from "./inventory/inventory.module";
+import { SuppliersModule } from "./suppliers/suppliers.module";
 import configuration from "./config/configuration";
 
 @Module({
@@ -16,7 +18,9 @@ import configuration from "./config/configuration";
     PrismaModule,
     MedicinesModule,
     AuthModule,
-    // Remaining business modules (inventory, orders, ...) are
+    InventoryModule,
+    SuppliersModule,
+    // Remaining business modules (orders, ...) are
     // registered here as each is implemented.
   ],
   controllers: [AppController],

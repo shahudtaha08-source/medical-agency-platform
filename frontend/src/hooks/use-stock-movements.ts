@@ -1,7 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { adjustStock, fetchMovements, stockIn, stockOut } from "@/services/stock-movements.service";
-import type { AdjustStockInput, StockInInput, StockOutInput } from "@/types/stock-movement";
+import {
+  adjustStock,
+  fetchMovements,
+  stockIn,
+  stockOut,
+} from "@/services/stock-movements.service";
+import type {
+  AdjustStockInput,
+  StockInInput,
+  StockOutInput,
+} from "@/types/stock-movement";
 
+/** Paginated movement history for a batch — newest first. */
 export function useMovements(inventoryBatchId: number, page: number, pageSize = 10) {
   return useQuery({
     queryKey: ["stock-movements", inventoryBatchId, page, pageSize],
@@ -11,17 +21,19 @@ export function useMovements(inventoryBatchId: number, page: number, pageSize = 
 }
 
 /**
- * INTEGRATION POINT: on success, these invalidate ["stock-movements", id]
- * and ["inventory", id] so the movement history and the batch's current
- * quantity both refetch. Adjust the ["inventory", id] key here to match
- * whatever query key your real Chunk 1 inventory-detail hook actually
- * uses, if it's named differently.
+ * After any successful movement we invalidate:
+ *   1. All pages of the inventory-list query — so the batch's updated
+ *      quantity is reflected in the table immediately.
+ *   2. The movement history for this specific batch — so the new record
+ *      appears at the top of the history panel immediately.
  */
 function useInvalidateAfterMovement(inventoryBatchId: number) {
   const queryClient = useQueryClient();
   return () => {
+    // Invalidate all pages/sizes of the inventory list
+    queryClient.invalidateQueries({ queryKey: ["inventory-list"] });
+    // Invalidate movement history for this batch
     queryClient.invalidateQueries({ queryKey: ["stock-movements", inventoryBatchId] });
-    queryClient.invalidateQueries({ queryKey: ["inventory", inventoryBatchId] });
   };
 }
 

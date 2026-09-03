@@ -62,7 +62,7 @@ export default function InventoryPage() {
           <h3 className="font-semibold mb-1">Inventory API not connected</h3>
           <p className="text-sm text-muted-foreground max-w-sm">
             This page is wired to <code className="text-xs">GET /inventory</code>, but no response was received
-            from this environment's backend. Once your local Inventory API is running, this page will populate
+            from this environment&apos;s backend. Once your local Inventory API is running, this page will populate
             automatically.
           </p>
         </div>

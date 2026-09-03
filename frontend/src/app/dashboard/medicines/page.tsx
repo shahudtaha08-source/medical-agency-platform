@@ -109,7 +109,7 @@ export default function MedicinesPage() {
 
       {isError ? (
         <div className="rounded-md border border-destructive/30 bg-destructive/5 p-6 text-sm text-destructive">
-          Couldn't load medicines: {error instanceof Error ? error.message : "Unknown error"}.
+          Couldn&apos;t load medicines: {error instanceof Error ? error.message : "Unknown error"}.
         </div>
       ) : (
         <DataTable

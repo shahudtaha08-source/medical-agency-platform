@@ -33,7 +33,7 @@ export function useInventoryStats() {
   return useQuery({
     queryKey: ["dashboard", "inventory-stats"],
     queryFn: async () => {
-      const { data } = await apiClient.get<{ meta: { total: number }; lowStockCount?: number }>("/inventory", {
+      const { data } = await apiClient.get<{ meta: { total: number }; lowStockCount?: number }>("/inventory/batches", {
         params: { page: 1, pageSize: 1 },
       });
       if (typeof data?.meta?.total !== "number") {
