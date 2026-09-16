@@ -10,6 +10,7 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { useInventoryList } from "@/hooks/use-inventory";
 import { StockMovementActions } from "@/components/inventory/stock-movement-actions";
 import { MovementHistory } from "@/components/inventory/movement-history";
+import { ShopCatalogStatusBadge } from "@/components/inventory/shop-catalog-status";
 import type { InventoryBatch } from "@/types/inventory";
 
 function expiryTone(dateStr: string): "destructive" | "warning" | "success" {
@@ -38,6 +39,11 @@ const columns: ColumnDef<InventoryBatch>[] = [
         {new Date(row.original.expiryDate).toLocaleDateString()}
       </Badge>
     ),
+  },
+  {
+    id: "shopCatalog",
+    header: "Shop Catalog",
+    cell: ({ row }) => <ShopCatalogStatusBadge shopCatalog={row.original.shopCatalog} />,
   },
 ];
 
@@ -109,6 +115,10 @@ export default function AdminInventoryPage() {
                 <SheetDescription>Batch {selectedBatch.batchNumber}</SheetDescription>
               </SheetHeader>
               <div className="space-y-6">
+                <div className="flex items-center justify-between text-sm border rounded-md px-3 py-2">
+                  <span className="text-muted-foreground">Shop Catalog</span>
+                  <ShopCatalogStatusBadge shopCatalog={selectedBatch.shopCatalog} />
+                </div>
                 <StockMovementActions inventoryBatchId={selectedBatch.id} currentQuantity={selectedBatch.quantity} />
                 <MovementHistory inventoryBatchId={selectedBatch.id} />
               </div>

@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Pill, User, PanelLeftClose, PanelLeft } from "lucide-react";
+import { LayoutDashboard, Pill, User, PanelLeftClose, PanelLeft, ShoppingCart } from "lucide-react";
 import { useUIStore } from "@/store/ui-store";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
 import { Button } from "@/components/ui/button";
+import { CartNavButton, CartNavCount } from "@/components/cart/cart-nav-badge";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { href: "/customer/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/customer/medicines", label: "Medicine Catalog", icon: Pill },
+  { href: "/customer/cart", label: "Cart", icon: ShoppingCart },
   { href: "/customer/profile", label: "My Profile", icon: User },
 ];
 
@@ -55,7 +57,12 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
                 )}
               >
                 <Icon size={16} className="shrink-0" />
-                {!sidebarCollapsed && item.label}
+                {!sidebarCollapsed && (
+                  <>
+                    {item.label}
+                    {item.href === "/customer/cart" && <CartNavCount />}
+                  </>
+                )}
               </Link>
             );
           })}
@@ -76,6 +83,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
             </Button>
           </div>
           <div className="flex items-center gap-3 shrink-0">
+            <CartNavButton />
             <ThemeToggle />
             <UserMenu />
           </div>
