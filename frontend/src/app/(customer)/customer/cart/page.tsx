@@ -245,15 +245,11 @@ export default function CustomerCartPage() {
                 Items marked unavailable can&apos;t move to the next step — remove them or check back later.
               </p>
             )}
-            {/* Checkout is intentionally NOT built yet (later phase) — the
-                button is shown as disabled so the flow's shape is visible
-                without pretending the capability exists. */}
-            <Button className="w-full" disabled>
+            <Button asChild className="w-full" disabled={hasInvalidItems}>
+              <Link href={hasInvalidItems ? "/customer/cart" : "/customer/checkout"}>
               Proceed to checkout
+              </Link>
             </Button>
-            <p className="text-[11px] text-muted-foreground text-center">
-              Checkout will be available soon.
-            </p>
           </div>
         </div>
       )}

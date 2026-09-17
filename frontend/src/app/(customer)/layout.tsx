@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Pill, User, PanelLeftClose, PanelLeft, ShoppingCart } from "lucide-react";
+import { LayoutDashboard, ListOrdered, Pill, User, PanelLeftClose, PanelLeft, ShoppingCart } from "lucide-react";
 import { useUIStore } from "@/store/ui-store";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { href: "/customer/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/customer/medicines", label: "Medicine Catalog", icon: Pill },
   { href: "/customer/cart", label: "Cart", icon: ShoppingCart },
+  { href: "/customer/orders", label: "Orders", icon: ListOrdered },
   { href: "/customer/profile", label: "My Profile", icon: User },
 ];
 
