@@ -1,8 +1,10 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -17,6 +19,7 @@ import {
 import { Role } from "@prisma/client";
 import { OrdersService } from "./orders.service";
 import { QueryOrdersDto } from "./dto/query-orders.dto";
+import { UpdateOrderStatusDto } from "./dto/update-order-status.dto";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../common/guards/roles.guard";
 import { Roles } from "../common/decorators/roles.decorator";
@@ -27,9 +30,10 @@ import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
  * Orders API — role-aware order access.
  *
  * Authorization matrix:
- *   POST /api/orders      → CUSTOMER only (unchanged)
- *   GET  /api/orders      → CUSTOMER (own) | STAFF (all) | ADMIN (all)
- *   GET  /api/orders/:id  → CUSTOMER (own, foreign → 404) | STAFF (any) | ADMIN (any)
+ *   POST /api/orders              → CUSTOMER only (unchanged)
+ *   GET  /api/orders              → CUSTOMER (own) | STAFF (all) | ADMIN (all)
+ *   GET  /api/orders/:id          → CUSTOMER (own, foreign → 404) | STAFF (any) | ADMIN (any)
+ *   PATCH /api/orders/:id/status  → STAFF/ADMIN only — controlled transitions
  *   Unauthenticated → 401
  *
  * POST /api/orders accepts NO body fields at all (the order is created from
@@ -126,5 +130,39 @@ export class OrdersController {
     @Param("id", ParseIntPipe) id: number,
   ) {
     return this.ordersService.findOrder(user, id);
+  }
+
+  /**
+   * PATCH /api/orders/:id/status — STAFF/ADMIN-only controlled status
+   * transition. Validates the target status against the central transition
+   * matrix and updates atomically with a conditional write; only the status
+   * column can change. Two simultaneous updates on the same order both
+   * validating against the same current status cannot produce an invalid
+   * final state — the loser gets 409 and must refresh.
+   */
+  @Patch(":id/status")
+  @Roles(Role.STAFF, Role.ADMIN)
+  @ApiOperation({
+    summary: "Update order status — STAFF/ADMIN only",
+    description:
+      "Transitions an order through the controlled workflow " +
+      "(PENDING → CONFIRMED → PROCESSING → READY → COMPLETED, or CANCELLED from any active state). " +
+      "Only the status field is accepted and only the status column is written — subtotal, order " +
+      "items, historical snapshots, ownership, cart, inventory, and stock movements are never touched. " +
+      "The write is atomic and guarded against concurrent updates (WHERE id AND status = current), " +
+      "so a stale request fails with 409 instead of racing.",
+  })
+  @ApiParam({ name: "id", type: Number, description: "Order id" })
+  @ApiResponse({ status: 200, description: "The updated order with customer identity" })
+  @ApiResponse({ status: 400, description: "Invalid status value or disallowed body fields" })
+  @ApiResponse({ status: 401, description: "Unauthenticated" })
+  @ApiResponse({ status: 403, description: "Only STAFF or ADMIN can update order status" })
+  @ApiResponse({ status: 404, description: "Order not found" })
+  @ApiResponse({ status: 409, description: "Invalid transition or concurrent status change" })
+  updateOrderStatus(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: UpdateOrderStatusDto,
+  ) {
+    return this.ordersService.updateStatus(id, dto.status);
   }
 }

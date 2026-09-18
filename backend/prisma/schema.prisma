@@ -310,12 +310,19 @@ model CartItem {
 // price changes never affect historical orders. Master Medicine.mrp and
 // InventoryBatch.sellingPrice are never used for order pricing.
 //
-// NO payment/shipping/address/refund/cancellation fields in this phase —
-// minimal PENDING status only; the status workflow is a future phase.
+// NO payment/shipping/address/refund fields in this phase. Status follows a
+// controlled workflow (PENDING → CONFIRMED → PROCESSING → READY → COMPLETED,
+// with CANCELLED reachable from every active state); transitions are
+// validated centrally server-side (see src/orders/order-status-workflow.ts).
 // ============================================================
 
 enum OrderStatus {
   PENDING
+  CONFIRMED
+  PROCESSING
+  READY
+  COMPLETED
+  CANCELLED
 }
 
 model Order {

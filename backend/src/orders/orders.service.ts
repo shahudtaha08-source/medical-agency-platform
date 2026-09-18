@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -8,6 +9,7 @@ import type { Decimal } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { computeFinalPrice } from "../shop-catalog/pricing";
 import { QueryOrdersDto } from "./dto/query-orders.dto";
+import { isAllowedTransition } from "./order-status-workflow";
 import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
 
 /**
@@ -271,6 +273,52 @@ export class OrdersService {
       throw new NotFoundException("Order not found");
     }
     return formatOrderWithCustomer(order);
+  }
+
+  /**
+   * PATCH /api/orders/:id/status — controlled order status transition.
+   *
+   * STAFF/ADMIN only (enforced by RolesGuard on the route). Accepts a single
+   * target status; the transition is validated against the central
+   * ORDER_STATUS_TRANSITIONS matrix before any write. The write itself is a
+   * conditional single-statement update (WHERE id AND status = current) so a
+   * concurrent status change fails safely with 409 instead of racing.
+   *
+   * Only the status column is ever written — subtotal, OrderItems, historical
+   * snapshots, customer ownership, cart, inventory, and stock movements are
+   * untouched by design.
+   */
+  async updateStatus(orderId: number, status: OrderStatus): Promise<StaffOrderResponse> {
+    const existing = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: STAFF_ORDER_INCLUDE,
+    });
+    if (!existing) {
+      throw new NotFoundException("Order not found");
+    }
+
+    if (!isAllowedTransition(existing.status, status)) {
+      throw new ConflictException(
+        `Cannot change order status from ${existing.status} to ${status}`,
+      );
+    }
+
+    const result = await this.prisma.order.updateMany({
+      where: { id: orderId, status: existing.status },
+      data: { status },
+    });
+
+    if (result.count === 0) {
+      throw new ConflictException(
+        `Order #${orderId} was updated concurrently. Refresh and try again.`,
+      );
+    }
+
+    const updated = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: STAFF_ORDER_INCLUDE,
+    });
+    return formatOrderWithCustomer(updated!);
   }
 
   /**

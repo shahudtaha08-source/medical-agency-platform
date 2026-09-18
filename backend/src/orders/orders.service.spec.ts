@@ -1,7 +1,10 @@
-import { BadRequestException, NotFoundException } from "@nestjs/common";
-import { Prisma, Role } from "@prisma/client";
+import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
+import { OrderStatus, Prisma, Role } from "@prisma/client";
+import { validate } from "class-validator";
 import { OrdersService } from "./orders.service";
 import { computeFinalPrice } from "../shop-catalog/pricing";
+import { isAllowedTransition } from "./order-status-workflow";
+import { UpdateOrderStatusDto } from "./dto/update-order-status.dto";
 import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
 
 /**
@@ -153,6 +156,14 @@ function buildDb() {
       }),
       count: jest.fn(async ({ where }: any) =>
         where?.userId ? orders.filter((o) => o.userId === where.userId).length : orders.length),
+      // Conditional status write (WHERE id AND status = current) — mirrors the
+      // atomic single-statement update the service relies on for the workflow.
+      updateMany: jest.fn(async ({ where, data }: any) => {
+        const order = orders.find((o) => o.id === where.id);
+        if (!order || order.status !== where.status) return { count: 0 };
+        order.status = data.status;
+        return { count: 1 };
+      }),
     },
     // Exposed for assertions
     __tx: tx,
@@ -481,5 +492,193 @@ describe("OrdersService — authorization metadata", () => {
 
   it("GET detail is open to CUSTOMER, STAFF, and ADMIN", () => {
     expect(Reflect.getMetadata("roles", OrdersController.prototype.findOrder)).toEqual(["CUSTOMER", "STAFF", "ADMIN"]);
+  });
+
+  it("PATCH status is STAFF/ADMIN-only — CUSTOMER is rejected by RolesGuard (403)", () => {
+    const roles = Reflect.getMetadata("roles", OrdersController.prototype.updateOrderStatus) as string[];
+    expect(roles).toEqual(["STAFF", "ADMIN"]);
+    expect(roles).not.toContain("CUSTOMER");
+  });
+});
+
+describe("order-status-workflow — central transition matrix", () => {
+  it("allows exactly the documented forward edges", () => {
+    const allowed: Array<[OrderStatus, OrderStatus]> = [
+      [OrderStatus.PENDING, OrderStatus.CONFIRMED],
+      [OrderStatus.PENDING, OrderStatus.CANCELLED],
+      [OrderStatus.CONFIRMED, OrderStatus.PROCESSING],
+      [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
+      [OrderStatus.PROCESSING, OrderStatus.READY],
+      [OrderStatus.PROCESSING, OrderStatus.CANCELLED],
+      [OrderStatus.READY, OrderStatus.COMPLETED],
+      [OrderStatus.READY, OrderStatus.CANCELLED],
+    ];
+    for (const [from, to] of allowed) {
+      expect(isAllowedTransition(from, to)).toBe(true);
+    }
+  });
+
+  it("rejects arbitrary jumps, backward moves, no-ops, and terminal-state edges", () => {
+    const forbidden: Array<[OrderStatus, OrderStatus]> = [
+      [OrderStatus.PENDING, OrderStatus.PENDING],
+      [OrderStatus.PENDING, OrderStatus.PROCESSING],
+      [OrderStatus.PENDING, OrderStatus.READY],
+      [OrderStatus.PENDING, OrderStatus.COMPLETED],
+      [OrderStatus.CONFIRMED, OrderStatus.CONFIRMED],
+      [OrderStatus.CONFIRMED, OrderStatus.READY],
+      [OrderStatus.CONFIRMED, OrderStatus.COMPLETED],
+      [OrderStatus.PROCESSING, OrderStatus.PROCESSING],
+      [OrderStatus.READY, OrderStatus.PROCESSING],
+      [OrderStatus.READY, OrderStatus.READY],
+      [OrderStatus.READY, OrderStatus.PENDING],
+      [OrderStatus.COMPLETED, OrderStatus.COMPLETED],
+      [OrderStatus.COMPLETED, OrderStatus.PENDING],
+      [OrderStatus.COMPLETED, OrderStatus.CONFIRMED],
+      [OrderStatus.COMPLETED, OrderStatus.CANCELLED],
+      [OrderStatus.CANCELLED, OrderStatus.CANCELLED],
+      [OrderStatus.CANCELLED, OrderStatus.CONFIRMED],
+      [OrderStatus.CANCELLED, OrderStatus.PENDING],
+    ];
+    for (const [from, to] of forbidden) {
+      expect(isAllowedTransition(from, to)).toBe(false);
+    }
+  });
+});
+
+describe("OrdersService — status workflow (unit, in-memory)", () => {
+  function buildStatusDb(status: OrderStatus = OrderStatus.PENDING) {
+    const db = buildDb();
+    db.prisma.__fixtures.orders.push(
+      { id: 11, userId: 1, status, subtotal: D("180.00"), createdAt: new Date("2026-09-01T10:00:00Z"), items: [] },
+    );
+    db.prisma.__fixtures.orderItems.push(
+      { id: 111, orderId: 11, shopMedicineId: 201, medicineId: 21, medicineName: "Med A", manufacturerName: "Alpha", packSize: "Strip of 10", quantity: 2, unitPrice: D("90.00"), lineTotal: D("180.00"), createdAt: new Date() },
+    );
+    return db;
+  }
+
+  it("STAFF/ADMIN can change PENDING → CONFIRMED (service used by both roles)", async () => {
+    const { service } = buildStatusDb(OrderStatus.PENDING);
+    const updated = await service.updateStatus(11, OrderStatus.CONFIRMED);
+
+    expect(updated.orderId).toBe(11);
+    expect(updated.status).toBe(OrderStatus.CONFIRMED);
+    expect(updated.customer).toEqual({ id: 1, email: "cust1@test", fullName: "Customer One", phone: "111" });
+  });
+
+  it("PENDING → CANCELLED works", async () => {
+    const { service } = buildStatusDb(OrderStatus.PENDING);
+    const updated = await service.updateStatus(11, OrderStatus.CANCELLED);
+    expect(updated.status).toBe(OrderStatus.CANCELLED);
+  });
+
+  it("CONFIRMED → PROCESSING works", async () => {
+    const { service } = buildStatusDb(OrderStatus.CONFIRMED);
+    const updated = await service.updateStatus(11, OrderStatus.PROCESSING);
+    expect(updated.status).toBe(OrderStatus.PROCESSING);
+  });
+
+  it("CONFIRMED → CANCELLED works", async () => {
+    const { service } = buildStatusDb(OrderStatus.CONFIRMED);
+    const updated = await service.updateStatus(11, OrderStatus.CANCELLED);
+    expect(updated.status).toBe(OrderStatus.CANCELLED);
+  });
+
+  it("PROCESSING → READY works", async () => {
+    const { service } = buildStatusDb(OrderStatus.PROCESSING);
+    const updated = await service.updateStatus(11, OrderStatus.READY);
+    expect(updated.status).toBe(OrderStatus.READY);
+  });
+
+  it("PROCESSING → CANCELLED works", async () => {
+    const { service } = buildStatusDb(OrderStatus.PROCESSING);
+    const updated = await service.updateStatus(11, OrderStatus.CANCELLED);
+    expect(updated.status).toBe(OrderStatus.CANCELLED);
+  });
+
+  it("READY → COMPLETED works", async () => {
+    const { service } = buildStatusDb(OrderStatus.READY);
+    const updated = await service.updateStatus(11, OrderStatus.COMPLETED);
+    expect(updated.status).toBe(OrderStatus.COMPLETED);
+  });
+
+  it("READY → CANCELLED works", async () => {
+    const { service } = buildStatusDb(OrderStatus.READY);
+    const updated = await service.updateStatus(11, OrderStatus.CANCELLED);
+    expect(updated.status).toBe(OrderStatus.CANCELLED);
+  });
+
+  it("a COMPLETED order cannot change (409, matrix has no edges)", async () => {
+    const { service } = buildStatusDb(OrderStatus.COMPLETED);
+    await expect(service.updateStatus(11, OrderStatus.CANCELLED)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.updateStatus(11, OrderStatus.READY)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("a CANCELLED order cannot change (409, matrix has no edges)", async () => {
+    const { service } = buildStatusDb(OrderStatus.CANCELLED);
+    await expect(service.updateStatus(11, OrderStatus.CONFIRMED)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.updateStatus(11, OrderStatus.PENDING)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("an invalid transition is rejected with 409 (PENDING → PROCESSING/COMPLETED)", async () => {
+    const { service } = buildStatusDb(OrderStatus.PENDING);
+    await expect(service.updateStatus(11, OrderStatus.PROCESSING)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.updateStatus(11, OrderStatus.COMPLETED)).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("a missing order returns 404", async () => {
+    const { service } = buildStatusDb(OrderStatus.PENDING);
+    await expect(service.updateStatus(999, OrderStatus.CONFIRMED)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("writes ONLY the status column, guarded by WHERE id AND status = current", async () => {
+    const { service, prisma } = buildStatusDb(OrderStatus.PENDING);
+
+    await service.updateStatus(11, OrderStatus.CONFIRMED);
+
+    const call = (prisma.order.updateMany as jest.Mock).mock.calls[0][0];
+    expect(call.where).toEqual({ id: 11, status: OrderStatus.PENDING });
+    expect(call.data).toEqual({ status: OrderStatus.CONFIRMED });
+  });
+
+  it("subtotal and item snapshots remain unchanged after a transition", async () => {
+    const { service, prisma } = buildStatusDb(OrderStatus.PENDING);
+
+    const updated = await service.updateStatus(11, OrderStatus.CONFIRMED);
+
+    expect(updated.subtotal).toBe("180.00");
+    expect(updated.items[0]).toMatchObject({
+      orderItemId: 111,
+      medicineName: "Med A",
+      unitPrice: "90.00",
+      lineTotal: "180.00",
+    });
+    expect(prisma.__fixtures.orders.find((o) => o.id === 11)!.subtotal.toFixed(2)).toBe("180.00");
+    expect(prisma.__fixtures.orderItems.find((i) => i.orderId === 11)!.lineTotal.toFixed(2)).toBe("180.00");
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+    expect(prisma.__fixtures.stockMovements).toHaveLength(0);
+    expect(prisma.__fixtures.cartItems).toHaveLength(1);
+  });
+
+  it("fails safely (409) when the conditional write matches zero rows (concurrent update)", async () => {
+    const { service, prisma } = buildStatusDb(OrderStatus.PENDING);
+    (prisma.order.updateMany as jest.Mock).mockResolvedValueOnce({ count: 0 });
+
+    await expect(service.updateStatus(11, OrderStatus.CONFIRMED)).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.__fixtures.orders.find((o) => o.id === 11)!.status).toBe(OrderStatus.PENDING);
+  });
+});
+
+describe("UpdateOrderStatusDto — request validation", () => {
+  it("accepts a valid enum status", async () => {
+    const dto = Object.assign(new UpdateOrderStatusDto(), { status: OrderStatus.CONFIRMED });
+    const errors = await validate(dto);
+    expect(errors).toHaveLength(0);
+  });
+
+  it("rejects a status that is not in the OrderStatus enum", async () => {
+    const dto = Object.assign(new UpdateOrderStatusDto(), { status: "SHIPPED" });
+    const errors = await validate(dto);
+    expect(errors).toHaveLength(1);
   });
 });
