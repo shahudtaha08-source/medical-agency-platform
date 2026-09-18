@@ -3,7 +3,7 @@ import { OrderStatus, Prisma, Role } from "@prisma/client";
 import { validate } from "class-validator";
 import { OrdersService } from "./orders.service";
 import { computeFinalPrice } from "../shop-catalog/pricing";
-import { isAllowedTransition } from "./order-status-workflow";
+import { isAllowedTransition, isCancellable } from "./order-status-workflow";
 import { UpdateOrderStatusDto } from "./dto/update-order-status.dto";
 import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
 
@@ -83,11 +83,21 @@ function buildDb() {
         return { count: before - cartItems.length };
       }),
     },
-    $queryRaw: jest.fn(async (strings: TemplateStringsArray, medicineId: number) => {
-      // Mirrors: SELECT id, quantity FROM inventory_batches WHERE medicine_id =
-      // ${medicineId} AND quantity > 0 ORDER BY expiry_date ASC, id ASC FOR UPDATE
+    $queryRaw: jest.fn(async (strings: TemplateStringsArray, param: number) => {
+      const sql = strings[0];
+      // Lock the order row: SELECT id, status FROM orders WHERE id = ${id} FOR UPDATE
+      if (sql.includes("FROM orders")) {
+        const order = orders.find((o) => o.id === param);
+        return order ? [{ id: order.id, status: order.status }] : [];
+      }
+      // Lock one batch: ... inventory_batches WHERE id = ${id} FOR UPDATE
+      if (sql.includes("WHERE medicine_id") === false) {
+        const batch = inventoryBatches.find((b) => b.id === param);
+        return batch ? [{ id: batch.id, quantity: batch.quantity }] : [];
+      }
+      // FEFO allocation: ... WHERE medicine_id = ${id} AND quantity > 0 ORDER BY expiry_date ASC, id ASC FOR UPDATE
       return inventoryBatches
-        .filter((b) => b.medicineId === medicineId && b.quantity > 0)
+        .filter((b) => b.medicineId === param && b.quantity > 0)
         .sort((a, b) => a.expiryDate.getTime() - b.expiryDate.getTime() || a.id - b.id)
         .map((b) => ({ id: b.id, quantity: b.quantity }));
     }),
@@ -117,6 +127,14 @@ function buildDb() {
         }
         return order;
       }),
+    // Conditional status write INSIDE the transaction (cancellation) — mirrors
+    // the main prisma.order.updateMany mock.
+    updateMany: jest.fn(async ({ where, data }: any) => {
+      const order = orders.find((o) => o.id === where.id);
+      if (!order || order.status !== where.status) return { count: 0 };
+      order.status = data.status;
+      return { count: 1 };
+    }),
     },
     inventoryBatch: {
       update: jest.fn(async ({ where: { id }, data }: any) => {
@@ -132,11 +150,42 @@ function buildDb() {
         stockMovements.push(movement);
         return movement;
       }),
+      findMany: jest.fn(async ({ where, orderBy }: any) => {
+        const scoped = stockMovements.filter(
+          (m) =>
+            (!where?.referenceNumber || m.referenceNumber === where.referenceNumber) &&
+            (!where?.type || m.type === where.type),
+        );
+        if (orderBy?.id === "asc") scoped.sort((a, b) => a.id - b.id);
+        return scoped;
+      }),
     },
   };
 
   const prisma = {
-    $transaction: jest.fn(async (fn: (tx: any) => Promise<any>) => fn(tx)),
+    // Runs the callback against the tx mock AND models PostgreSQL rollback:
+    // if the callback throws, every in-memory fixture is reverted to the
+    // pre-transaction state. This makes atomicity tests honest — a mid-
+    // transaction failure leaves NO partial mutations behind.
+    $transaction: jest.fn(async (fn: (tx: any) => Promise<any>) => {
+      const snapshot = {
+        inventoryBatches: inventoryBatches.map((b) => ({ ...b })),
+        cartItems: [...cartItems],
+        stockMovements: [...stockMovements],
+        orderItems: [...orderItems],
+        orders: orders.map((o) => ({ ...o, items: [...o.items] })),
+      };
+      try {
+        return await fn(tx);
+      } catch (err) {
+        inventoryBatches.splice(0, inventoryBatches.length, ...snapshot.inventoryBatches);
+        cartItems.splice(0, cartItems.length, ...snapshot.cartItems);
+        stockMovements.splice(0, stockMovements.length, ...snapshot.stockMovements);
+        orderItems.splice(0, orderItems.length, ...snapshot.orderItems);
+        orders.splice(0, orders.length, ...snapshot.orders);
+        throw err;
+      }
+    }),
     order: {
       // Customer path — ownership-enforced (id AND userId must match).
       findFirst: jest.fn(async ({ where }: any) => {
@@ -499,6 +548,12 @@ describe("OrdersService — authorization metadata", () => {
     expect(roles).toEqual(["STAFF", "ADMIN"]);
     expect(roles).not.toContain("CUSTOMER");
   });
+
+  it("PATCH cancel is STAFF/ADMIN-only — CUSTOMER is rejected by RolesGuard (403)", () => {
+    const roles = Reflect.getMetadata("roles", OrdersController.prototype.cancelOrder) as string[];
+    expect(roles).toEqual(["STAFF", "ADMIN"]);
+    expect(roles).not.toContain("CUSTOMER");
+  });
 });
 
 describe("order-status-workflow — central transition matrix", () => {
@@ -542,6 +597,15 @@ describe("order-status-workflow — central transition matrix", () => {
     for (const [from, to] of forbidden) {
       expect(isAllowedTransition(from, to)).toBe(false);
     }
+  });
+
+  it("isCancellable matches the matrix: active states yes, terminal states no", () => {
+    expect(isCancellable(OrderStatus.PENDING)).toBe(true);
+    expect(isCancellable(OrderStatus.CONFIRMED)).toBe(true);
+    expect(isCancellable(OrderStatus.PROCESSING)).toBe(true);
+    expect(isCancellable(OrderStatus.READY)).toBe(true);
+    expect(isCancellable(OrderStatus.COMPLETED)).toBe(false);
+    expect(isCancellable(OrderStatus.CANCELLED)).toBe(false);
   });
 });
 
@@ -680,5 +744,264 @@ describe("UpdateOrderStatusDto — request validation", () => {
     const dto = Object.assign(new UpdateOrderStatusDto(), { status: "SHIPPED" });
     const errors = await validate(dto);
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe("OrdersService — cancellation with exact inventory restoration (unit, in-memory)", () => {
+  const cust1: AuthenticatedUser = { id: 1, email: "cust1@test", role: Role.CUSTOMER, fullName: "Customer One", phone: "111", isActive: true };
+  const staff: AuthenticatedUser = { id: 3, email: "staff@test", role: Role.STAFF, fullName: "Staff User", phone: "333", isActive: true };
+  const admin: AuthenticatedUser = { id: 4, email: "admin@test", role: Role.ADMIN, fullName: "Admin User", phone: "444", isActive: true };
+
+  /**
+   * Places a REAL order through createFromCart (with optional extra cart
+   * items) so the append-only OUTWARD trail is authentic — cancellation then
+   * reads that trail back as the source of truth for exact restoration.
+   */
+  async function buildOrderedDb(
+    extraCartItems: Array<{ id: number; cartId: number; shopMedicineId: number; quantity: number }> = [],
+  ) {
+    const db = buildDb();
+    for (const item of extraCartItems) {
+      db.prisma.__fixtures.cartItems.push(item);
+    }
+    await db.service.createFromCart(1, "cust@test");
+    return db;
+  }
+
+  it("cancels a PENDING order, restoring the exact quantity to the ORIGINAL batch with one INWARD movement", async () => {
+    const { service, prisma } = await buildOrderedDb();
+    // Order 1: Med A x2 @90 → batch 31 (4 → 2), OUTWARD ORDER-1 delta -2.
+
+    const cancelled = await service.cancelOrder(staff, 1);
+
+    expect(cancelled.status).toBe(OrderStatus.CANCELLED);
+    expect(cancelled.subtotal).toBe("180.00");
+    expect(cancelled.customer).toEqual({ id: 1, email: "cust1@test", fullName: "Customer One", phone: "111" });
+
+    // Exact batch restored to its pre-order quantity.
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+
+    // Original OUTWARD untouched; one INWARD restoration follows it.
+    expect(prisma.__fixtures.stockMovements).toHaveLength(2);
+    expect(prisma.__fixtures.stockMovements[0]).toMatchObject({
+      inventoryBatchId: 31,
+      type: "OUTWARD",
+      delta: -2,
+      quantityBefore: 4,
+      quantityAfter: 2,
+      referenceNumber: "ORDER-1",
+    });
+    expect(prisma.__fixtures.stockMovements[1]).toMatchObject({
+      inventoryBatchId: 31,
+      type: "INWARD",
+      delta: 2,
+      quantityBefore: 2,
+      quantityAfter: 4,
+      notes: "Cancelled order #1",
+      referenceNumber: "ORDER-1-CANCEL",
+      performedBy: "staff@test",
+    });
+  });
+
+  it("ADMIN can cancel, recording performedBy = the acting admin email", async () => {
+    const { service, prisma } = await buildOrderedDb();
+    await service.cancelOrder(admin, 1);
+    const restore = prisma.__fixtures.stockMovements.find((m) => m.referenceNumber === "ORDER-1-CANCEL")!;
+    expect(restore.performedBy).toBe("admin@test");
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+  });
+
+  it("restores EVERY exact batch for a FEFO multi-batch order (Med B spans batches 32 + 33)", async () => {
+    const { service, prisma } = await buildOrderedDb([
+      { id: 52, cartId: 41, shopMedicineId: 202, quantity: 5 },
+    ]);
+    // Order 1: Med A x2 (batch 31: 4→2) + Med B x5 (batch 32: 2→0, batch 33: 3→0).
+
+    await service.cancelOrder(staff, 1);
+
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 32)!.quantity).toBe(2);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 33)!.quantity).toBe(3);
+
+    const restores = prisma.__fixtures.stockMovements.filter((m) => m.referenceNumber === "ORDER-1-CANCEL");
+    expect(restores).toHaveLength(3); // one per actually-restored batch
+    expect(
+      restores.map((r) => [r.inventoryBatchId, r.type, r.delta, r.quantityBefore, r.quantityAfter]),
+    ).toEqual([
+      [31, "INWARD", 2, 2, 4],
+      [32, "INWARD", 2, 0, 2],
+      [33, "INWARD", 3, 0, 3],
+    ]);
+  });
+
+  it("leaves subtotal and every OrderItem snapshot untouched", async () => {
+    const { service, prisma } = await buildOrderedDb([
+      { id: 52, cartId: 41, shopMedicineId: 202, quantity: 5 },
+    ]);
+    const cancelled = await service.cancelOrder(staff, 1);
+
+    expect(cancelled.subtotal).toBe("405.00");
+    expect(cancelled.items[0]).toMatchObject({
+      medicineName: "Med A",
+      quantity: 2,
+      unitPrice: "90.00",
+      lineTotal: "180.00",
+    });
+    expect(cancelled.items[1]).toMatchObject({
+      medicineName: "Med B",
+      quantity: 5,
+      unitPrice: "45.00",
+      lineTotal: "225.00",
+    });
+    expect(prisma.__fixtures.orderItems.find((i) => i.orderId === 1 && i.medicineId === 22)!.lineTotal.toFixed(2)).toBe("225.00");
+  });
+
+  it("does NOT mutate or duplicate the original OUTWARD movement (append-only), and writes no refund/payment artifacts", async () => {
+    const { service, prisma } = await buildOrderedDb();
+    const cancelled = await service.cancelOrder(staff, 1);
+
+    const outward = prisma.__fixtures.stockMovements.filter(
+      (m) => m.type === "OUTWARD" && m.referenceNumber === "ORDER-1",
+    );
+    expect(outward).toHaveLength(1);
+    expect(outward[0]).toMatchObject({ inventoryBatchId: 31, delta: -2, quantityBefore: 4, quantityAfter: 2 });
+
+    const restores = prisma.__fixtures.stockMovements.filter((m) => m.referenceNumber === "ORDER-1-CANCEL");
+    expect(restores).toHaveLength(1);
+    expect(restores[0].type).toBe("INWARD"); // never a refund/payment type
+
+    expect(JSON.stringify(cancelled)).not.toContain("refund");
+    expect(JSON.stringify(cancelled)).not.toContain("payment");
+  });
+
+  it("restores ONLY quantities the order actually deducted — spurious movements sharing the reference are ignored", async () => {
+    const { service, prisma } = await buildOrderedDb();
+    // A manual/unrelated INWARD tagged "ORDER-1" must never be unwound.
+    prisma.__fixtures.stockMovements.push({
+      id: 99,
+      inventoryBatchId: 33,
+      type: "INWARD",
+      delta: 5,
+      quantityBefore: 3,
+      quantityAfter: 8,
+      referenceNumber: "ORDER-1",
+      notes: "manual stock-in",
+      performedBy: "admin@test",
+    });
+
+    await service.cancelOrder(staff, 1);
+
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 33)!.quantity).toBe(3); // untouched
+    const restores = prisma.__fixtures.stockMovements.filter(
+      (m) => m.referenceNumber === "ORDER-1-CANCEL",
+    );
+    expect(restores).toHaveLength(1);
+    expect(restores[0].inventoryBatchId).toBe(31);
+  });
+
+  it("can cancel from CONFIRMED, PROCESSING, and READY (walked through the workflow)", async () => {
+    const cases: Array<[OrderStatus, OrderStatus[]]> = [
+      [OrderStatus.CONFIRMED, [OrderStatus.CONFIRMED]],
+      [OrderStatus.PROCESSING, [OrderStatus.CONFIRMED, OrderStatus.PROCESSING]],
+      [OrderStatus.READY, [OrderStatus.CONFIRMED, OrderStatus.PROCESSING, OrderStatus.READY]],
+    ];
+    for (const [target, path] of cases) {
+      const db = await buildOrderedDb();
+      for (const status of path) {
+        await db.service.updateStatus(1, status);
+      }
+      const cancelled = await db.service.cancelOrder(staff, 1);
+      expect(cancelled.status).toBe(OrderStatus.CANCELLED);
+      expect(db.prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+      expect(target).toBe(path[path.length - 1]);
+    }
+  });
+
+  it("a missing order returns 404 and mutates nothing", async () => {
+    const { service, prisma } = await buildOrderedDb();
+    await expect(service.cancelOrder(staff, 999)).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.__fixtures.orders.find((o) => o.id === 1)!.status).toBe(OrderStatus.PENDING);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(2);
+    expect(prisma.__fixtures.stockMovements).toHaveLength(1);
+  });
+
+  it("a COMPLETED order cannot be cancelled (409) and nothing is restored", async () => {
+    const db = await buildOrderedDb();
+    await db.service.updateStatus(1, OrderStatus.CONFIRMED);
+    await db.service.updateStatus(1, OrderStatus.PROCESSING);
+    await db.service.updateStatus(1, OrderStatus.READY);
+    await db.service.updateStatus(1, OrderStatus.COMPLETED);
+
+    await expect(db.service.cancelOrder(staff, 1)).rejects.toBeInstanceOf(ConflictException);
+    expect(db.prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(2);
+    expect(db.prisma.__fixtures.stockMovements).toHaveLength(1);
+  });
+
+  it("an already-CANCELLED order refuses cancellation (409) — stock can never be restored twice", async () => {
+    const db = await buildOrderedDb();
+    // Cancelled through the STATUS endpoint, which changes status only and
+    // does NOT restore stock (Phase 3.6A contract).
+    await db.service.updateStatus(1, OrderStatus.CANCELLED);
+
+    await expect(db.service.cancelOrder(staff, 1)).rejects.toBeInstanceOf(ConflictException);
+    expect(db.prisma.__fixtures.orders.find((o) => o.id === 1)!.status).toBe(OrderStatus.CANCELLED);
+    // Still deducted exactly once, never restored twice, no extra movements.
+    expect(db.prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(2);
+    expect(db.prisma.__fixtures.stockMovements).toHaveLength(1);
+  });
+
+  it("fails safely and rolls back fully when a source batch no longer exists mid-flight", async () => {
+    const db = await buildOrderedDb([
+      { id: 52, cartId: 41, shopMedicineId: 202, quantity: 5 },
+    ]);
+    // Deducted: 31 (4→2), 32 (2→0), 33 (3→0). Then batch 31 is deleted.
+    const removed = db.prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!;
+    db.prisma.__fixtures.inventoryBatches.splice(
+      db.prisma.__fixtures.inventoryBatches.indexOf(removed),
+      1,
+    );
+
+    await expect(db.service.cancelOrder(staff, 1)).rejects.toBeInstanceOf(ConflictException);
+
+    // Atomic rollback: no batch touched, no INWARD written, order still PENDING.
+    expect(db.prisma.__fixtures.inventoryBatches.find((b) => b.id === 32)!.quantity).toBe(0);
+    expect(db.prisma.__fixtures.inventoryBatches.find((b) => b.id === 33)!.quantity).toBe(0);
+    expect(db.prisma.__fixtures.orders.find((o) => o.id === 1)!.status).toBe(OrderStatus.PENDING);
+    expect(db.prisma.__fixtures.stockMovements).toHaveLength(3); // OUTWARD only
+  });
+
+  it("restores stock exactly once under concurrent double-cancellation (second attempt gets 409)", async () => {
+    const { service, prisma } = await buildOrderedDb();
+    await service.cancelOrder(staff, 1);
+
+    await expect(service.cancelOrder(staff, 1)).rejects.toBeInstanceOf(ConflictException);
+
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+    expect(prisma.__fixtures.stockMovements).toHaveLength(2); // OUTWARD + one INWARD
+  });
+
+  it("fails safely (409, full rollback) when another actor changes the status mid-cancellation", async () => {
+    const { service, prisma } = await buildOrderedDb();
+    // The conditional write (WHERE id AND status = current) matches zero rows.
+    (prisma.__tx.order.updateMany as jest.Mock).mockResolvedValueOnce({ count: 0 });
+
+    await expect(service.cancelOrder(staff, 1)).rejects.toBeInstanceOf(ConflictException);
+
+    // The whole transaction rolled back: restore undone, status unchanged.
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(2);
+    expect(prisma.__fixtures.orders.find((o) => o.id === 1)!.status).toBe(OrderStatus.PENDING);
+    expect(prisma.__fixtures.stockMovements).toHaveLength(1);
+  });
+
+  it("customer read interfaces are unchanged after cancellation — the order is still theirs, now CANCELLED", async () => {
+    const { service } = await buildOrderedDb();
+    await service.cancelOrder(staff, 1);
+
+    const view = await service.findOrder(cust1, 1);
+    expect(view.orderId).toBe(1);
+    expect(view.status).toBe(OrderStatus.CANCELLED);
+    expect(view.subtotal).toBe("180.00");
+    expect(view.items).toHaveLength(1);
   });
 });

@@ -4,12 +4,15 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { OrderStatus, Prisma, Role } from "@prisma/client";
+import { MovementType, OrderStatus, Prisma, Role } from "@prisma/client";
 import type { Decimal } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { computeFinalPrice } from "../shop-catalog/pricing";
 import { QueryOrdersDto } from "./dto/query-orders.dto";
-import { isAllowedTransition } from "./order-status-workflow";
+import {
+  isAllowedTransition,
+  isCancellable,
+} from "./order-status-workflow";
 import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
 
 /**
@@ -32,6 +35,17 @@ import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
  *
  * The order is immutable afterwards: later ShopMedicine price changes never
  * affect OrderItem snapshots.
+ *
+ * CANCELLATION (PATCH /api/orders/:id/cancel, STAFF/ADMIN only):
+ *   The exact order-to-batch allocation is not stored on Order/OrderItem, but
+ *   it IS fully persisted in the append-only OUTWARD StockMovement trail:
+ *   createFromCart writes one OUTWARD movement per deducted batch with
+ *   referenceNumber `ORDER-<id>` inside the same atomic transaction as the
+ *   order. Cancellation therefore restores each original batch's exact
+ *   deducted quantity (delta reversal) under row locks, writes one INWARD
+ *   restoration movement per batch (reference `ORDER-<id>-CANCEL`), and marks
+ *   the order CANCELLED — all in a single transaction. OrderItem snapshots,
+ *   subtotal, and ownership are never touched.
  *
  * READ access (list/detail) is role-aware, entirely server-side:
  *   CUSTOMER → only their own orders (ownership enforced; a foreign or
@@ -319,6 +333,129 @@ export class OrdersService {
       include: STAFF_ORDER_INCLUDE,
     });
     return formatOrderWithCustomer(updated!);
+  }
+
+  /**
+   * PATCH /api/orders/:id/cancel — STAFF/ADMIN-only order cancellation with
+   * exact inventory restoration.
+   *
+   * The allocation is read back from the append-only OUTWARD StockMovement
+   * trail (referenceNumber `ORDER-<id>`), which was written atomically by
+   * createFromCart — each movement records the exact inventory batch and the
+   * exact quantity deducted. Cancellation reconstructs that allocation, so it
+   * restores precisely what THIS order took, never arbitrary batches. FEFO
+   * order creation spanning multiple batches is handled naturally because the
+   * trail records every batch.
+   *
+   * ATOMICITY: everything runs in a single Prisma $transaction — order
+   * validation, batch restoration, INWARD movements, and the status flip all
+   * commit or all roll back.
+   *
+   * CONCURRENCY: a raw `FOR UPDATE` lock is taken on the order row first, so
+   * two simultaneous cancellations serialize — the loser sees status CANCELLED
+   * and gets 409; stock is never restored twice. Each affected InventoryBatch
+   * row is also locked with the project's standard `SELECT ... FOR UPDATE`
+   * pattern, serializing cancellation against concurrent order deductions and
+   * stock movements. A final conditional update (WHERE id AND status =
+   * current) guards against any concurrent status change.
+   *
+   * The original OUTWARD movements are never touched (append-only), and
+   * restoration movements are written with referenceNumber
+   * `ORDER-<id>-CANCEL` and type INWARD. OrderItem snapshots, subtotal, and
+   * ownership are unchanged. No refund, payment, or wallet logic exists here.
+   */
+  async cancelOrder(user: AuthenticatedUser, orderId: number): Promise<StaffOrderResponse> {
+    await this.prisma.$transaction(async (tx) => {
+      // ---- 1. Lock the order row; authoritative current status ----
+      // Serializes concurrent cancellations: the second one blocks here, then
+      // reads status CANCELLED and rejects before touching any stock.
+      const orderRows = await tx.$queryRaw<Array<{ id: number; status: OrderStatus }>>`
+        SELECT id, status FROM orders WHERE id = ${orderId} FOR UPDATE
+      `;
+
+      if (orderRows.length === 0) {
+        throw new NotFoundException("Order not found");
+      }
+      const currentStatus = orderRows[0].status;
+
+      if (currentStatus === OrderStatus.CANCELLED) {
+        throw new ConflictException(`Order #${orderId} is already cancelled`);
+      }
+      if (!isCancellable(currentStatus)) {
+        throw new ConflictException(
+          `Cannot cancel an order in status ${currentStatus}`,
+        );
+      }
+
+      // ---- 2. Exact allocation from the append-only OUTWARD trail ----
+      const movements = await tx.stockMovement.findMany({
+        where: {
+          referenceNumber: `ORDER-${orderId}`,
+          type: MovementType.OUTWARD,
+        },
+        orderBy: { id: "asc" },
+      });
+
+      const restoreByBatch = new Map<number, number>();
+      for (const mv of movements) {
+        if (mv.delta >= 0) continue;
+        restoreByBatch.set(
+          mv.inventoryBatchId,
+          (restoreByBatch.get(mv.inventoryBatchId) ?? 0) + -mv.delta,
+        );
+      }
+
+      // ---- 3. Restore each original batch + write one INWARD movement ----
+      for (const [batchId, restoreQuantity] of restoreByBatch) {
+        const rows = await tx.$queryRaw<Array<{ id: number; quantity: number }>>`
+          SELECT id, quantity FROM inventory_batches WHERE id = ${batchId} FOR UPDATE
+        `;
+        if (rows.length === 0) {
+          throw new ConflictException(
+            `Inventory batch #${batchId} from order #${orderId} no longer exists`,
+          );
+        }
+        const quantityBefore = rows[0].quantity;
+        const quantityAfter = quantityBefore + restoreQuantity;
+
+        await tx.inventoryBatch.update({
+          where: { id: batchId },
+          data: { quantity: quantityAfter },
+        });
+        await tx.stockMovement.create({
+          data: {
+            inventoryBatchId: batchId,
+            type: MovementType.INWARD,
+            delta: restoreQuantity,
+            quantityBefore,
+            quantityAfter,
+            notes: `Cancelled order #${orderId}`,
+            referenceNumber: `ORDER-${orderId}-CANCEL`,
+            performedBy: user.email,
+          },
+        });
+      }
+
+      // ---- 4. Conditional status flip ----
+      const result = await tx.order.updateMany({
+        where: { id: orderId, status: currentStatus },
+        data: { status: OrderStatus.CANCELLED },
+      });
+      if (result.count === 0) {
+        throw new ConflictException(
+          `Order #${orderId} was updated concurrently. Refresh and try again.`,
+        );
+      }
+    });
+
+    const updated = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: STAFF_ORDER_INCLUDE,
+    });
+    if (!updated) {
+      throw new NotFoundException("Order not found");
+    }
+    return formatOrderWithCustomer(updated);
   }
 
   /**

@@ -34,6 +34,7 @@ import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
  *   GET  /api/orders              → CUSTOMER (own) | STAFF (all) | ADMIN (all)
  *   GET  /api/orders/:id          → CUSTOMER (own, foreign → 404) | STAFF (any) | ADMIN (any)
  *   PATCH /api/orders/:id/status  → STAFF/ADMIN only — controlled transitions
+ *   PATCH /api/orders/:id/cancel  → STAFF/ADMIN only — cancel + restore inventory
  *   Unauthenticated → 401
  *
  * POST /api/orders accepts NO body fields at all (the order is created from
@@ -164,5 +165,48 @@ export class OrdersController {
     @Body() dto: UpdateOrderStatusDto,
   ) {
     return this.ordersService.updateStatus(id, dto.status);
+  }
+
+  /**
+   * PATCH /api/orders/:id/cancel — STAFF/ADMIN-only order cancellation.
+   *
+   * The dedicated cancellation path (NOT a status update): marks the order
+   * CANCELLED and restores the exact inventory this order deducted, batch by
+   * batch, from the append-only OUTWARD StockMovement trail
+   * (referenceNumber `ORDER-<id>`). Each restored batch gets one INWARD
+   * movement (`ORDER-<id>-CANCEL`). Atomic — validation, restoration,
+   * movements, and the status flip all commit or all roll back — and guarded
+   * against double cancellation by a row lock on the order. Accepts no body.
+   * No refund or payment logic exists.
+   */
+  @Patch(":id/cancel")
+  @Roles(Role.STAFF, Role.ADMIN)
+  @ApiOperation({
+    summary: "Cancel an order with exact inventory restoration — STAFF/ADMIN only",
+    description:
+      "Cancels an order from any active status (PENDING, CONFIRMED, PROCESSING, READY). " +
+      "The exact quantities this order deducted are restored to the original inventory batches " +
+      "using the append-only OUTWARD stock-movement trail, and one INWARD restoration movement " +
+      "(ORDER-<id>-CANCEL) is recorded per restored batch. All of this is atomic: validation, " +
+      "restoration, movements, and the status flip commit together or roll back together. " +
+      "A row lock on the order serializes concurrent cancellations, so stock can never be " +
+      "restored twice. COMPLETED and already-CANCELLED orders are rejected with 409. " +
+      "Order items, subtotal, and customer ownership are never modified; no refund or payment " +
+      "logic exists. Accepts no request body.",
+  })
+  @ApiParam({ name: "id", type: Number, description: "Order id" })
+  @ApiResponse({ status: 200, description: "The cancelled order with customer identity" })
+  @ApiResponse({ status: 401, description: "Unauthenticated" })
+  @ApiResponse({ status: 403, description: "Only STAFF or ADMIN can cancel orders" })
+  @ApiResponse({ status: 404, description: "Order not found" })
+  @ApiResponse({
+    status: 409,
+    description: "Order already cancelled, not cancellable (COMPLETED), or concurrent change",
+  })
+  cancelOrder(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id", ParseIntPipe) id: number,
+  ) {
+    return this.ordersService.cancelOrder(user, id);
   }
 }
