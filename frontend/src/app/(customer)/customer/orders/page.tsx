@@ -10,7 +10,7 @@ import type { Order } from "@/types/order";
 
 const fmtINR = (value: string) => "₹" + Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = (value: string) => new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
-function statusVariant(status: Order["status"]): "default" | "secondary" | "success" | "warning" | "destructive" { if (status === "DELIVERED") return "success"; if (status === "CANCELLED") return "destructive"; if (status === "PENDING") return "warning"; return "secondary"; }
+function statusVariant(status: Order["status"]): "default" | "secondary" | "success" | "warning" | "destructive" { if (status === "COMPLETED") return "success"; if (status === "CANCELLED") return "destructive"; if (status === "PENDING") return "warning"; return "secondary"; }
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState<string | null>(null);

@@ -10,7 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useOrders } from "@/hooks/use-orders";
 import { orderError } from "@/services/orders.service";
 import type { StaffOrder } from "@/types/order";
-import { fmtDate, fmtINR, orderStatusVariant } from "./order-format";
+import { fmtDate, fmtINR, fmtStatus, orderStatusVariant } from "./order-format";
 
 export function OrderManagement({ basePath }: { basePath: string }) {
   const router = useRouter();
@@ -47,7 +47,7 @@ export function OrderManagement({ basePath }: { basePath: string }) {
       {
         accessorKey: "status",
         header: "Status",
-        cell: ({ row }) => <Badge variant={orderStatusVariant(row.original.status)}>{row.original.status}</Badge>,
+        cell: ({ row }) => <Badge variant={orderStatusVariant(row.original.status)}>{fmtStatus(row.original.status)}</Badge>,
       },
       {
         id: "items",

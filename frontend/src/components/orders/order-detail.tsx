@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useOrder } from "@/hooks/use-orders";
 import { orderError } from "@/services/orders.service";
-import { fmtDate, fmtINR, orderStatusVariant } from "./order-format";
+import { fmtDate, fmtINR, fmtStatus, orderStatusVariant } from "./order-format";
+import { OrderStatusControl } from "./order-status-control";
 
 export function OrderDetail({ basePath }: { basePath: string }) {
   const params = useParams<{ id: string }>();
@@ -46,7 +47,7 @@ export function OrderDetail({ basePath }: { basePath: string }) {
             <h1 className="text-2xl font-semibold">Order #{order.orderId}</h1>
             <p className="mt-1 text-sm text-muted-foreground">Placed {fmtDate(order.createdAt)}</p>
           </div>
-          <Badge variant={orderStatusVariant(order.status)}>{order.status}</Badge>
+          <Badge variant={orderStatusVariant(order.status)}>{fmtStatus(order.status)}</Badge>
         </div>
       </div>
 
@@ -78,7 +79,7 @@ export function OrderDetail({ basePath }: { basePath: string }) {
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">Status</span>
-              <span>{order.status}</span>
+              <span>{fmtStatus(order.status)}</span>
             </div>
             <div className="flex justify-between border-t pt-2 font-semibold">
               <span>Subtotal</span>
@@ -87,6 +88,8 @@ export function OrderDetail({ basePath }: { basePath: string }) {
           </CardContent>
         </Card>
       </div>
+
+      <OrderStatusControl order={order} />
 
       <Card>
         <CardHeader className="pb-2">

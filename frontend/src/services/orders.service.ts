@@ -1,5 +1,5 @@
 import { apiClient } from "./api-client";
-import type { Order, OrdersResponse } from "@/types/order";
+import type { Order, OrderStatus, OrdersResponse, StaffOrder } from "@/types/order";
 
 export async function createOrder(): Promise<Order> {
   const { data } = await apiClient.post<Order>("/orders", {});
@@ -16,6 +16,11 @@ export async function getOrder<T extends Order = Order>(orderId: string): Promis
   return data;
 }
 
+export async function updateOrderStatus(orderId: number, status: OrderStatus): Promise<StaffOrder> {
+  const { data } = await apiClient.patch<StaffOrder>(`/orders/${encodeURIComponent(String(orderId))}/status`, { status });
+  return data;
+}
+
 export function customerSafeOrderError(error: unknown): string {
   const status = (error as { response?: { status?: number } } | undefined)?.response?.status;
   if (status === 401) return "Please sign in to continue.";
@@ -27,4 +32,14 @@ export function customerSafeOrderError(error: unknown): string {
 
 export function orderError(error: unknown): string {
   return customerSafeOrderError(error);
+}
+
+export function orderStatusError(error: unknown): string {
+  const status = (error as { response?: { status?: number } } | undefined)?.response?.status;
+  if (status === 401) return "Your session has expired. Please sign in again.";
+  if (status === 403) return "You do not have permission to update order status.";
+  if (status === 404) return "That order could not be found. It may have been removed.";
+  if (status === 409) return "This order was changed elsewhere. Reloading the latest status.";
+  if (status === 400) return "That status change is not allowed. Refresh and try again.";
+  return "Could not update the order status. Please try again.";
 }
