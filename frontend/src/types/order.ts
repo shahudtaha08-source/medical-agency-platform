@@ -21,7 +21,20 @@ export interface OrderItem {
   lineTotal: string;
 }
 
-export interface OrdersResponse {
-  data: Order[];
+/** Safe customer identity returned on STAFF/ADMIN order responses. */
+export interface OrderCustomer {
+  id: number;
+  email: string;
+  fullName: string;
+  phone: string | null;
+}
+
+/** STAFF/ADMIN order response — customer order shape plus customer identity. */
+export interface StaffOrder extends Order {
+  customer: OrderCustomer;
+}
+
+export interface OrdersResponse<T = Order> {
+  data: T[];
   meta: { page: number; pageSize: number; total: number; totalPages: number };
 }
