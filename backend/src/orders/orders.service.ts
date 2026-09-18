@@ -3,14 +3,15 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { OrderStatus, Prisma } from "@prisma/client";
+import { OrderStatus, Prisma, Role } from "@prisma/client";
 import type { Decimal } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { computeFinalPrice } from "../shop-catalog/pricing";
 import { QueryOrdersDto } from "./dto/query-orders.dto";
+import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
 
 /**
- * Customer Orders service.
+ * Orders service — role-aware order access.
  *
  * THE core business rule: the cart is NOT the order. Order creation is ONE
  * atomic transaction that:
@@ -29,6 +30,14 @@ import { QueryOrdersDto } from "./dto/query-orders.dto";
  *
  * The order is immutable afterwards: later ShopMedicine price changes never
  * affect OrderItem snapshots.
+ *
+ * READ access (list/detail) is role-aware, entirely server-side:
+ *   CUSTOMER → only their own orders (ownership enforced; a foreign or
+ *              nonexistent id is the same 404 — no existence leak)
+ *   STAFF    → all orders, with safe customer identity (no secrets)
+ *   ADMIN    → all orders, with safe customer identity (no secrets)
+ * The role comes from the authenticated JWT user only — never from the
+ * request body, query, or path. Password hashes are never selected.
  */
 
 type Tx = Prisma.TransactionClient;
@@ -65,24 +74,56 @@ type CartItemJoined = {
   };
 };
 
-/** Customer-safe order response. */
+/** One historical OrderItem snapshot — immutable, returned as stored. */
+export type OrderItemSnapshot = {
+  orderItemId: number;
+  shopMedicineId: number;
+  medicineId: number;
+  medicineName: string;
+  manufacturerName: string;
+  packSize: string;
+  quantity: number;
+  unitPrice: string;
+  lineTotal: string;
+};
+
+/** Customer-safe order response (identical to the Phase 3.3/3.4 contract). */
 export type OrderResponse = {
   orderId: number;
   status: OrderStatus;
   subtotal: string;
   createdAt: Date;
-  items: Array<{
-    orderItemId: number;
-    shopMedicineId: number;
-    medicineId: number;
-    medicineName: string;
-    manufacturerName: string;
-    packSize: string;
-    quantity: number;
-    unitPrice: string;
-    lineTotal: string;
-  }>;
+  items: OrderItemSnapshot[];
 };
+
+/** Safe customer identity exposed to STAFF/ADMIN order views. Deliberately
+ *  minimal — never passwordHash, role flags, or other private fields. */
+export type OrderCustomer = {
+  id: number;
+  email: string;
+  fullName: string;
+  phone: string | null;
+};
+
+/** STAFF/ADMIN order response — the customer-order shape plus safe customer
+ *  identity. Customers never receive this field set. */
+export type StaffOrderResponse = OrderResponse & { customer: OrderCustomer };
+
+/** Only these User fields may ever reach a staff/admin order response. */
+const SAFE_USER_SELECT = {
+  id: true,
+  email: true,
+  fullName: true,
+  phone: true,
+} satisfies Prisma.UserSelect;
+
+/** Items + safe customer relation for staff/admin order reads. */
+const STAFF_ORDER_INCLUDE = {
+  items: true,
+  user: { select: SAFE_USER_SELECT },
+} satisfies Prisma.OrderInclude;
+
+type StaffOrderRow = Prisma.OrderGetPayload<{ include: typeof STAFF_ORDER_INCLUDE }>;
 
 /** Shape one order (with items) into the customer-safe response. */
 function formatOrder(
@@ -93,18 +134,41 @@ function formatOrder(
     status: order.status,
     subtotal: order.subtotal.toFixed(2),
     createdAt: order.createdAt,
-    items: order.items.map((item) => ({
-      orderItemId: item.id,
-      shopMedicineId: item.shopMedicineId,
-      medicineId: item.medicineId,
-      medicineName: item.medicineName,
-      manufacturerName: item.manufacturerName,
-      packSize: item.packSize,
-      quantity: item.quantity,
-      // Historical SNAPSHOTS — never recomputed from ShopMedicine.
-      unitPrice: item.unitPrice.toFixed(2),
-      lineTotal: item.lineTotal.toFixed(2),
-    })),
+    items: order.items.map(formatOrderItem),
+  };
+}
+
+function formatOrderItem(item: {
+  id: number;
+  shopMedicineId: number;
+  medicineId: number;
+  medicineName: string;
+  manufacturerName: string;
+  packSize: string;
+  quantity: number;
+  unitPrice: Decimal;
+  lineTotal: Decimal;
+}): OrderItemSnapshot {
+  return {
+    orderItemId: item.id,
+    shopMedicineId: item.shopMedicineId,
+    medicineId: item.medicineId,
+    medicineName: item.medicineName,
+    manufacturerName: item.manufacturerName,
+    packSize: item.packSize,
+    quantity: item.quantity,
+    // Historical SNAPSHOTS — never recomputed from ShopMedicine.
+    unitPrice: item.unitPrice.toFixed(2),
+    lineTotal: item.lineTotal.toFixed(2),
+  };
+}
+
+/** Shape a staff/admin row into the staff response (customer shape + safe
+ *  customer identity). */
+function formatOrderWithCustomer(order: StaffOrderRow): StaffOrderResponse {
+  return {
+    ...formatOrder(order),
+    customer: order.user,
   };
 }
 
@@ -123,28 +187,52 @@ export class OrdersService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * GET /api/orders — the authenticated customer's own orders, newest first.
-   * Ownership comes from the JWT; other customers' orders are unreachable.
+   * GET /api/orders — role-aware order list, newest first, paginated.
+   *
+   * CUSTOMER: only their own orders (userId from the JWT — never from the
+   * request), identical shape to Phase 3.3/3.4.
+   *
+   * STAFF/ADMIN: every order, with a safe customer identity attached
+   * (id, email, fullName, phone). passwordHash and other secrets are never
+   * selected, so they cannot leak into the response.
    */
-  async findMyOrders(userId: number, query: QueryOrdersDto) {
+  async findOrders(user: AuthenticatedUser, query: QueryOrdersDto) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 10;
+    const staffView = user.role === Role.STAFF || user.role === Role.ADMIN;
 
-    const where: Prisma.OrderWhereInput = { userId };
+    // CUSTOMER: hard-filter to their own orders (identity comes from the JWT,
+    // never from the request). STAFF/ADMIN: no ownership filter (all orders).
+    const where: Prisma.OrderWhereInput = staffView ? {} : { userId: user.id };
+    const orderBy = { createdAt: "desc" } as const;
+    const skip = (page - 1) * pageSize;
 
-    const [rows, total] = await Promise.all([
-      this.prisma.order.findMany({
-        where,
-        include: { items: true },
-        orderBy: { createdAt: "desc" },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-      this.prisma.order.count({ where }),
-    ]);
+    const total = await this.prisma.order.count({ where });
+
+    // Two typed branches so Prisma infers the exact payload: the staff branch
+    // also selects the safe customer identity.
+    const data = staffView
+      ? (
+          await this.prisma.order.findMany({
+            where,
+            include: STAFF_ORDER_INCLUDE,
+            orderBy,
+            skip,
+            take: pageSize,
+          })
+        ).map(formatOrderWithCustomer)
+      : (
+          await this.prisma.order.findMany({
+            where,
+            include: { items: true },
+            orderBy,
+            skip,
+            take: pageSize,
+          })
+        ).map(formatOrder);
 
     return {
-      data: rows.map(formatOrder),
+      data,
       meta: {
         page,
         pageSize,
@@ -155,19 +243,34 @@ export class OrdersService {
   }
 
   /**
-   * GET /api/orders/:id — one order, OWNERSHIP-ENFORCED. A foreign or
-   * nonexistent id is the same 404 (no existence leak), mirroring the cart
-   * module's convention.
+   * GET /api/orders/:id — role-aware order detail.
+   *
+   * CUSTOMER: OWNERSHIP-ENFORCED. A foreign or nonexistent id is the same
+   * 404 (no existence leak), mirroring the cart module's convention.
+   *
+   * STAFF/ADMIN: any existing order, with safe customer identity + item
+   * snapshots. Nonexistent ids are a plain 404.
    */
-  async findMyOrder(userId: number, orderId: number) {
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, userId },
-      include: { items: true },
+  async findOrder(user: AuthenticatedUser, orderId: number) {
+    if (user.role === Role.CUSTOMER) {
+      const order = await this.prisma.order.findFirst({
+        where: { id: orderId, userId: user.id },
+        include: { items: true },
+      });
+      if (!order) {
+        throw new NotFoundException("Order not found");
+      }
+      return formatOrder(order);
+    }
+
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: STAFF_ORDER_INCLUDE,
     });
     if (!order) {
       throw new NotFoundException("Order not found");
     }
-    return formatOrder(order);
+    return formatOrderWithCustomer(order);
   }
 
   /**

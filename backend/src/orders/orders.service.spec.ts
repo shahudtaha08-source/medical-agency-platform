@@ -1,7 +1,8 @@
 import { BadRequestException, NotFoundException } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
 import { OrdersService } from "./orders.service";
 import { computeFinalPrice } from "../shop-catalog/pricing";
+import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
 
 /**
  * In-memory unit tests for OrdersService (Phase 3.3).
@@ -33,11 +34,31 @@ function buildDb() {
   let cartItems = [
     { id: 51, cartId: 41, shopMedicineId: 201, quantity: 2 },
   ];
+  // Users with deliberately present password hashes so the tests can prove
+  // those secrets never reach a staff/admin order response.
+  const users = [
+    { id: 1, email: "cust1@test", role: "CUSTOMER", fullName: "Customer One", phone: "111", passwordHash: "hash-1" },
+    { id: 2, email: "cust2@test", role: "CUSTOMER", fullName: "Customer Two", phone: "222", passwordHash: "hash-2" },
+    { id: 3, email: "staff@test", role: "STAFF", fullName: "Staff User", phone: "333", passwordHash: "hash-3" },
+    { id: 4, email: "admin@test", role: "ADMIN", fullName: "Admin User", phone: "444", passwordHash: "hash-4" },
+  ];
   const stockMovements: any[] = [];
   const orders: any[] = [];
   const orderItems: any[] = [];
   let nextOrderId = 1;
   let nextOrderItemId = 1;
+
+  // Real Prisma resolves the order.user relation for the staff include AND
+  // projects it through the `select` the service passes — so passwordHash
+  // never leaves the database. The mock reproduces both: it joins the user
+  // and applies the same safe projection here.
+  const toSafeCustomer = (u: any) =>
+    u ? { id: u.id, email: u.email, fullName: u.fullName, phone: u.phone } : null;
+  const withRelations = (order: any) => ({
+    ...order,
+    items: orderItems.filter((i) => i.orderId === order.id),
+    user: toSafeCustomer(users.find((u) => u.id === order.userId) ?? null),
+  });
 
   const BadRequest = () => new BadRequestException();
 
@@ -71,6 +92,7 @@ function buildDb() {
       create: jest.fn(async ({ data }: any) => {
         const order = {
           id: nextOrderId++,
+          userId: data.userId,
           status: "PENDING",
           createdAt: new Date(),
           subtotal: data.subtotal,
@@ -113,15 +135,37 @@ function buildDb() {
   const prisma = {
     $transaction: jest.fn(async (fn: (tx: any) => Promise<any>) => fn(tx)),
     order: {
+      // Customer path — ownership-enforced (id AND userId must match).
       findFirst: jest.fn(async ({ where }: any) => {
         const order = orders.find((o) => o.id === where.id && o.userId === where.userId);
-        if (!order) return null;
-        return { ...order, items: orderItems.filter((i) => i.orderId === order.id) };
+        return order ? withRelations(order) : null;
       }),
+      // Staff/admin path — any order by id.
+      findUnique: jest.fn(async ({ where: { id } }: any) => {
+        const order = orders.find((o) => o.id === id);
+        return order ? withRelations(order) : null;
+      }),
+      // Role-aware list — scoped to a userId when one is in the where clause.
+      findMany: jest.fn(async ({ where, skip = 0, take }: any) => {
+        const scoped = (where?.userId ? orders.filter((o) => o.userId === where.userId) : [...orders])
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+        return scoped.slice(skip, skip + take).map(withRelations);
+      }),
+      count: jest.fn(async ({ where }: any) =>
+        where?.userId ? orders.filter((o) => o.userId === where.userId).length : orders.length),
     },
     // Exposed for assertions
     __tx: tx,
-    __fixtures: { shopMedicines, inventoryBatches, carts, get cartItems() { return cartItems; }, stockMovements, orders, orderItems },
+    __fixtures: {
+      shopMedicines,
+      inventoryBatches,
+      carts,
+      users,
+      get cartItems() { return cartItems; },
+      stockMovements,
+      orders,
+      orderItems,
+    },
   };
 
   const service = new OrdersService(prisma as any);
@@ -254,39 +298,188 @@ describe("OrdersService — atomic order creation from cart (unit, in-memory)", 
   });
 });
 
-describe("OrdersService — retrieval (unit, in-memory)", () => {
-  it("findMyOrder enforces ownership: foreign order is 404 with no leak", async () => {
-    const { service, prisma } = buildDb();
-    prisma.__fixtures.orders.push({ id: 99, userId: 2, status: "PENDING", subtotal: D("10.00"), createdAt: new Date(), items: [] });
-    prisma.__fixtures.orderItems.push({ id: 900, orderId: 99, shopMedicineId: 201, medicineId: 21, medicineName: "Med A", manufacturerName: "Alpha", packSize: "Strip of 10", quantity: 1, unitPrice: D("10.00"), lineTotal: D("10.00"), createdAt: new Date() });
+describe("OrdersService — role-aware retrieval (unit, in-memory)", () => {
+  // Authenticated users as produced by JwtStrategy (role served from the DB).
+  const cust1: AuthenticatedUser = { id: 1, email: "cust1@test", role: Role.CUSTOMER, fullName: "Customer One", phone: "111", isActive: true };
+  const cust2: AuthenticatedUser = { id: 2, email: "cust2@test", role: Role.CUSTOMER, fullName: "Customer Two", phone: "222", isActive: true };
+  const staff: AuthenticatedUser = { id: 3, email: "staff@test", role: Role.STAFF, fullName: "Staff User", phone: "333", isActive: true };
+  const admin: AuthenticatedUser = { id: 4, email: "admin@test", role: Role.ADMIN, fullName: "Admin User", phone: "444", isActive: true };
 
-    await expect(service.findMyOrder(1, 99)).rejects.toBeInstanceOf(NotFoundException);
-    // Owner can fetch it.
-    const own = await service.findMyOrder(2, 99);
-    expect(own.orderId).toBe(99);
-    expect(own.items[0].unitPrice).toBe("10.00"); // snapshot returned as stored
+  /** Two orders across two customers: #11 → cust1, #12 → cust2. */
+  function buildRetrievalDb() {
+    const db = buildDb();
+    db.prisma.__fixtures.orders.push(
+      { id: 11, userId: 1, status: "PENDING", subtotal: D("180.00"), createdAt: new Date("2026-09-01T10:00:00Z"), items: [] },
+      { id: 12, userId: 2, status: "CONFIRMED", subtotal: D("45.00"), createdAt: new Date("2026-09-02T10:00:00Z"), items: [] },
+    );
+    db.prisma.__fixtures.orderItems.push(
+      { id: 111, orderId: 11, shopMedicineId: 201, medicineId: 21, medicineName: "Med A", manufacturerName: "Alpha", packSize: "Strip of 10", quantity: 2, unitPrice: D("90.00"), lineTotal: D("180.00"), createdAt: new Date() },
+      { id: 121, orderId: 12, shopMedicineId: 202, medicineId: 22, medicineName: "Med B", manufacturerName: "Beta", packSize: "Strip of 5", quantity: 1, unitPrice: D("45.00"), lineTotal: D("45.00"), createdAt: new Date() },
+    );
+    return db;
+  }
+
+  describe("CUSTOMER", () => {
+    it("can list ONLY their own orders, with the unchanged response shape", async () => {
+      const { service } = buildRetrievalDb();
+      const res = await service.findOrders(cust1, {});
+
+      expect(res.data).toHaveLength(1);
+      expect(res.data[0].orderId).toBe(11);
+      // Customer identity is a staff/admin-only addition — never on customer views.
+      expect(res.data[0]).not.toHaveProperty("customer");
+      expect(res.meta).toEqual({ page: 1, pageSize: 10, total: 1, totalPages: 1 });
+      expect(res.data[0].items[0]).toMatchObject({
+        medicineName: "Med A",
+        manufacturerName: "Alpha",
+        packSize: "Strip of 10",
+        quantity: 2,
+        unitPrice: "90.00",
+        lineTotal: "180.00",
+      });
+    });
+
+    it("keeps pagination behavior intact", async () => {
+      const { service } = buildRetrievalDb();
+      const res = await service.findOrders(cust1, { page: 1, pageSize: 1 });
+      expect(res.data).toHaveLength(1);
+      expect(res.meta).toEqual({ page: 1, pageSize: 1, total: 1, totalPages: 1 });
+    });
+
+    it("CAN retrieve their own order", async () => {
+      const { service } = buildRetrievalDb();
+      const order = await service.findOrder(cust1, 11);
+      expect(order.orderId).toBe(11);
+      expect(order.items[0].unitPrice).toBe("90.00");
+    });
+
+    it("CANNOT retrieve another customer's order — 404 with no existence leak", async () => {
+      const { service } = buildRetrievalDb();
+      await expect(service.findOrder(cust1, 12)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("historical snapshots are returned as stored regardless of later ShopMedicine changes", async () => {
+      const { service, prisma } = buildRetrievalDb();
+      // Shop price later changes — must NOT affect the historical order.
+      prisma.__fixtures.shopMedicines.find((s) => s.id === 201)!.sellingPrice = D("110.00");
+
+      const order = await service.findOrder(cust1, 11);
+      expect(order.items[0].unitPrice).toBe("90.00");
+      expect(order.items[0].lineTotal).toBe("180.00");
+      expect(order.subtotal).toBe("180.00");
+    });
   });
 
-  it("historical snapshots are returned as stored regardless of later ShopMedicine changes", async () => {
-    const { service, prisma } = buildDb();
-    prisma.__fixtures.orders.push({ id: 77, userId: 1, status: "PENDING", subtotal: D("180.00"), createdAt: new Date(), items: [] });
-    prisma.__fixtures.orderItems.push({ id: 770, orderId: 77, shopMedicineId: 201, medicineId: 21, medicineName: "Med A", manufacturerName: "Alpha", packSize: "Strip of 10", quantity: 2, unitPrice: D("90.00"), lineTotal: D("180.00"), createdAt: new Date() });
-    // Shop price later changes — must NOT affect the historical order.
-    prisma.__fixtures.shopMedicines.find((s) => s.id === 201)!.sellingPrice = D("110.00");
+  describe("STAFF", () => {
+    it("can list ALL orders, newest first, with a safe customer identity on each", async () => {
+      const { service } = buildRetrievalDb();
+      const res = await service.findOrders(staff, {});
 
-    const order = await service.findMyOrder(1, 77);
-    expect(order.items[0].unitPrice).toBe("90.00");
-    expect(order.items[0].lineTotal).toBe("180.00");
-    expect(order.subtotal).toBe("180.00");
+      expect(res.data.map((o) => o.orderId)).toEqual([12, 11]);
+      expect(res.meta.total).toBe(2);
+      expect(res.data[0].customer).toEqual({ id: 2, email: "cust2@test", fullName: "Customer Two", phone: "222" });
+      expect(res.data[1].customer).toEqual({ id: 1, email: "cust1@test", fullName: "Customer One", phone: "111" });
+    });
+
+    it("can retrieve ANOTHER customer's order with customer identity + item snapshots", async () => {
+      const { service } = buildRetrievalDb();
+      const order = await service.findOrder(staff, 11);
+
+      expect(order.orderId).toBe(11);
+      expect(order.customer).toEqual({ id: 1, email: "cust1@test", fullName: "Customer One", phone: "111" });
+      expect(order.items[0]).toMatchObject({
+        orderItemId: 111,
+        medicineName: "Med A",
+        manufacturerName: "Alpha",
+        packSize: "Strip of 10",
+        quantity: 2,
+        unitPrice: "90.00",
+        lineTotal: "180.00",
+      });
+    });
+
+    it("requests ONLY safe customer fields in the Prisma select (never passwordHash)", async () => {
+      const { service, prisma } = buildRetrievalDb();
+
+      await service.findOrders(staff, {});
+      const listSelect = (prisma.order.findMany.mock.calls[0][0] as any).include.user.select;
+      expect(listSelect).toEqual({ id: true, email: true, fullName: true, phone: true });
+      expect(listSelect).not.toHaveProperty("passwordHash");
+      expect(listSelect).not.toHaveProperty("role");
+
+      await service.findOrder(staff, 11);
+      const detailSelect = (prisma.order.findUnique.mock.calls[0][0] as any).include.user.select;
+      expect(detailSelect).toEqual({ id: true, email: true, fullName: true, phone: true });
+      expect(detailSelect).not.toHaveProperty("passwordHash");
+    });
+
+    it("response never exposes password hashes or auth secrets", async () => {
+      const { service } = buildRetrievalDb();
+      const list = await service.findOrders(staff, {});
+      const detail = await service.findOrder(staff, 11);
+
+      expect(JSON.stringify(list)).not.toContain("passwordHash");
+      expect(JSON.stringify(list)).not.toContain("hash-1");
+      expect(JSON.stringify(list)).not.toContain("hash-2");
+      expect(JSON.stringify(detail)).not.toContain("passwordHash");
+      expect(JSON.stringify(detail)).not.toContain("hash-1");
+    });
+
+    it("detail keeps historical snapshots regardless of later ShopMedicine changes", async () => {
+      const { service, prisma } = buildRetrievalDb();
+      prisma.__fixtures.shopMedicines.find((s) => s.id === 201)!.sellingPrice = D("110.00");
+
+      const order = await service.findOrder(staff, 11);
+      expect(order.items[0].unitPrice).toBe("90.00");
+      expect(order.items[0].lineTotal).toBe("180.00");
+      expect(order.subtotal).toBe("180.00");
+    });
+  });
+
+  describe("ADMIN", () => {
+    it("can list ALL orders", async () => {
+      const { service } = buildRetrievalDb();
+      const res = await service.findOrders(admin, {});
+      expect(res.data.map((o) => o.orderId)).toEqual([12, 11]);
+      expect(res.data[1].customer.email).toBe("cust1@test");
+    });
+
+    it("can retrieve ANOTHER customer's order", async () => {
+      const { service } = buildRetrievalDb();
+      const order = await service.findOrder(admin, 12);
+      expect(order.orderId).toBe(12);
+      expect(order.customer.email).toBe("cust2@test");
+    });
+  });
+
+  it("an empty system (zero orders) still returns a valid paginated envelope", async () => {
+    const { service } = buildDb(); // no orders pushed
+    const res = await service.findOrders(staff, {});
+    expect(res.data).toEqual([]);
+    expect(res.meta).toEqual({ page: 1, pageSize: 10, total: 0, totalPages: 1 });
   });
 });
 
 describe("OrdersService — authorization metadata", () => {
-  it("is guarded by JwtAuthGuard + RolesGuard and requires exactly CUSTOMER", () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { OrdersController } = require("./orders.controller");
-    expect(Reflect.getMetadata("roles", OrdersController)).toEqual(["CUSTOMER"]);
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { OrdersController } = require("./orders.controller");
+
+  it("every route is guarded by JwtAuthGuard + RolesGuard (unauthenticated stays 401/)", () => {
     const guards = Reflect.getMetadata("__guards__", OrdersController) as Function[];
     expect(guards).toHaveLength(2);
+  });
+
+  it("POST create remains CUSTOMER-only — STAFF/ADMIN are blocked by RolesGuard", () => {
+    // The controller enforces the matrix; RolesGuard (roles.guard.spec.ts)
+    // turns a non-matching role into 403 and a missing user into a guard 401.
+    expect(Reflect.getMetadata("roles", OrdersController.prototype.create)).toEqual(["CUSTOMER"]);
+  });
+
+  it("GET list is open to CUSTOMER, STAFF, and ADMIN", () => {
+    expect(Reflect.getMetadata("roles", OrdersController.prototype.findOrders)).toEqual(["CUSTOMER", "STAFF", "ADMIN"]);
+  });
+
+  it("GET detail is open to CUSTOMER, STAFF, and ADMIN", () => {
+    expect(Reflect.getMetadata("roles", OrdersController.prototype.findOrder)).toEqual(["CUSTOMER", "STAFF", "ADMIN"]);
   });
 });

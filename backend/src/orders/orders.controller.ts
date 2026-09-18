@@ -24,12 +24,12 @@ import { CurrentUser } from "../common/decorators/current-user.decorator";
 import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
 
 /**
- * Customer Orders API — CUSTOMER only.
+ * Orders API — role-aware order access.
  *
  * Authorization matrix:
- *   CUSTOMER → create order from own cart + view own orders
- *   STAFF    → 403 (no staff order APIs in this phase)
- *   ADMIN    → 403 (no admin order APIs in this phase)
+ *   POST /api/orders      → CUSTOMER only (unchanged)
+ *   GET  /api/orders      → CUSTOMER (own) | STAFF (all) | ADMIN (all)
+ *   GET  /api/orders/:id  → CUSTOMER (own, foreign → 404) | STAFF (any) | ADMIN (any)
  *   Unauthenticated → 401
  *
  * POST /api/orders accepts NO body fields at all (the order is created from
@@ -37,12 +37,13 @@ import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
  * ids are all server-resolved — a client attempting to send them gets 400
  * from forbidNonWhitelisted... and since the handler declares no @Body DTO,
  * no client field can ever influence creation). Ownership is always the JWT
- * user; foreign order ids are indistinguishable from nonexistent (404).
+ * user. STAFF/ADMIN read access is granted server-side from the JWT role —
+ * never from a client-supplied userId or customer id. Staff/admin responses
+ * carry only a safe customer identity (no password hashes or secrets).
  */
 @ApiTags("orders")
 @Controller("orders")
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.CUSTOMER)
 @ApiBearerAuth()
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
@@ -55,6 +56,7 @@ export class OrdersController {
    * PENDING (internal record only, no gateway of any kind).
    */
   @Post()
+  @Roles(Role.CUSTOMER)
   @ApiOperation({
     summary: "Create an order from the current cart — CUSTOMER only",
     description:
@@ -74,47 +76,55 @@ export class OrdersController {
   }
 
   /**
-   * GET /api/orders — the authenticated customer's own orders, paginated,
-   * newest first. Historical snapshot prices are returned as stored.
+   * GET /api/orders — paginated order list, newest first.
+   *
+   * CUSTOMER: only their own orders (ownership from JWT, immutable prices).
+   * STAFF/ADMIN: all orders, with safe customer identity per order.
    */
   @Get()
+  @Roles(Role.CUSTOMER, Role.STAFF, Role.ADMIN)
   @ApiOperation({
-    summary: "List the authenticated customer's own orders — CUSTOMER only",
+    summary: "List orders — CUSTOMER own, STAFF/ADMIN all",
     description:
-      "Returns only orders belonging to the authenticated customer, with immutable historical " +
-      "price snapshots. No purchase prices, supplier data, inventory internals, or stock " +
-      "movement records are exposed.",
+      "CUSTOMER: returns only orders belonging to the authenticated customer, with immutable historical " +
+      "price snapshots. STAFF/ADMIN: returns every order in the system with a safe customer identity " +
+      "(id, email, fullName, phone). No password hashes, purchase prices, supplier data, " +
+      "inventory internals, or stock movement records are ever exposed.",
   })
-  @ApiResponse({ status: 200, description: "Paginated list of the customer's orders" })
+  @ApiResponse({ status: 200, description: "Paginated list of orders (scope depends on role)" })
   @ApiResponse({ status: 401, description: "Unauthenticated" })
-  @ApiResponse({ status: 403, description: "Only CUSTOMER role can use customer orders" })
-  findMyOrders(
+  @ApiResponse({ status: 403, description: "Only CUSTOMER, STAFF, or ADMIN may list orders" })
+  findOrders(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: QueryOrdersDto,
   ) {
-    return this.ordersService.findMyOrders(user.id, query);
+    return this.ordersService.findOrders(user, query);
   }
 
   /**
-   * GET /api/orders/:id — one of the customer's own orders. A foreign or
-   * nonexistent id is the same 404 (no existence leak).
+   * GET /api/orders/:id — one order.
+   *
+   * CUSTOMER: own order only — a foreign or nonexistent id is the same 404
+   * (no existence leak). STAFF/ADMIN: any existing order, with safe customer
+   * identity and historical item snapshots.
    */
   @Get(":id")
+  @Roles(Role.CUSTOMER, Role.STAFF, Role.ADMIN)
   @ApiOperation({
-    summary: "Get one of the customer's own orders — CUSTOMER only",
+    summary: "Get one order — CUSTOMER own, STAFF/ADMIN any",
     description:
-      "Ownership-enforced: orders belonging to other customers are indistinguishable from " +
-      "nonexistent orders (404). Historical snapshot prices are returned as stored.",
+      "CUSTOMER: ownership-enforced; orders belonging to other customers are indistinguishable from " +
+      "nonexistent orders (404). STAFF/ADMIN: any existing order with safe customer identity. " +
+      "Historical snapshot prices are always returned as stored — never recomputed from current catalog data.",
   })
   @ApiParam({ name: "id", type: Number, description: "Order id" })
-  @ApiResponse({ status: 200, description: "The customer's order with item snapshots" })
-  @ApiResponse({ status: 404, description: "Order not found (or belongs to another customer)" })
+  @ApiResponse({ status: 200, description: "The order with item snapshots (scope depends on role)" })
   @ApiResponse({ status: 401, description: "Unauthenticated" })
-  @ApiResponse({ status: 403, description: "Only CUSTOMER role can use customer orders" })
-  findMyOrder(
+  @ApiResponse({ status: 404, description: "Order not found (or belongs to another customer)" })
+  findOrder(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseIntPipe) id: number,
   ) {
-    return this.ordersService.findMyOrder(user.id, id);
+    return this.ordersService.findOrder(user, id);
   }
 }

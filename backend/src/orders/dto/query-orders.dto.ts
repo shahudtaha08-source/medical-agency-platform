@@ -2,7 +2,8 @@ import { ApiPropertyOptional } from "@nestjs/swagger";
 import { IsInt, IsOptional, Min } from "class-validator";
 import { Type } from "class-transformer";
 
-/** Query params for GET /api/orders — the customer's own orders, paginated. */
+/** Query params for GET /api/orders — pagination shared by the customer's
+ *  own-order list and the staff/admin all-orders list. */
 export class QueryOrdersDto {
   @ApiPropertyOptional({ description: "Page number, 1-indexed", default: 1 })
   @IsOptional()
