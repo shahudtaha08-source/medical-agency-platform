@@ -8,6 +8,7 @@ import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../common/guards/roles.guard";
 import { parseClientCatalogCsv, ClientCatalogParseError } from "./client-catalog-parser";
 import type { MatchedClientCatalogImportResult } from "./import-preview";
+import type { ConfirmCatalogImportDto } from "./dto/confirm-catalog-import.dto";
 
 // Nest stores route metadata on the method function (descriptor.value) under
 // these keys (see @nestjs/common/constants) — they are intentionally NOT
@@ -31,10 +32,8 @@ function csvFile(overrides: Partial<Express.Multer.File> = {}): Express.Multer.F
   } as Express.Multer.File;
 }
 
-function createServiceMock(): { previewCsv: jest.Mock } {
-  // Deliberately ONLY a read-only preview surface — nothing the controller
-  // could route to could ever write to the database.
-  return { previewCsv: jest.fn() };
+function createServiceMock(): { previewCsv: jest.Mock; confirm: jest.Mock } {
+  return { previewCsv: jest.fn(), confirm: jest.fn() };
 }
 
 describe("CatalogImportController authorization metadata", () => {
@@ -144,7 +143,7 @@ describe("isSupportedCsvUpload", () => {
 
 describe("CatalogImportController preview behavior", () => {
   let controller: CatalogImportController;
-  let service: { previewCsv: jest.Mock };
+  let service: { previewCsv: jest.Mock; confirm: jest.Mock };
 
   beforeEach(() => {
     service = createServiceMock();
@@ -229,11 +228,60 @@ describe("CatalogImportController preview behavior", () => {
     expect((error as Error).message).toBe("boom");
   });
 
-  it("exposes no write surface at the controller boundary", async () => {
+  it("exposes no write surface at the preview boundary", async () => {
     service.previewCsv.mockResolvedValue(null);
     await controller.preview(csvFile());
-    // The injected service only carries the read-only preview method.
-    expect(Object.keys(service)).toEqual(["previewCsv"]);
+    // Preview routes ONLY through the read-only method — never to confirm.
     expect(service.previewCsv).toHaveBeenCalledTimes(1);
+    expect(service.confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe("CatalogImportController confirm route", () => {
+  it("exposes POST /catalog-import/confirm", () => {
+    const handler = CatalogImportController.prototype.confirm;
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe("confirm");
+    expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.POST);
+  });
+
+  it("takes a JSON body (no multipart file interceptor)", () => {
+    const interceptors = Reflect.getMetadata(
+      "__interceptors__",
+      CatalogImportController.prototype.confirm,
+    );
+    expect(interceptors).toBeUndefined();
+  });
+
+  it("is restricted to STAFF/ADMIN through the inherited controller metadata", () => {
+    const guard = new RolesGuard(new Reflector());
+
+    function contextForRole(role: Role | undefined): ExecutionContext {
+      return {
+        getHandler: () => CatalogImportController.prototype.confirm,
+        getClass: () => CatalogImportController,
+        switchToHttp: () => ({ getRequest: () => ({ user: role ? { role } : undefined }) }),
+      } as unknown as ExecutionContext;
+    }
+
+    expect(guard.canActivate(contextForRole(Role.STAFF))).toBe(true);
+    expect(guard.canActivate(contextForRole(Role.ADMIN))).toBe(true);
+    expect(() => guard.canActivate(contextForRole(Role.CUSTOMER))).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(contextForRole(undefined))).toThrow(ForbiddenException);
+  });
+
+  it("delegates the JSON body to the service and returns its result unchanged", async () => {
+    const service = createServiceMock();
+    const controller = new CatalogImportController(service as unknown as CatalogImportService);
+
+    const body = {
+      rows: [{ sourceRowNumber: 1, medicineId: 11, sellingPrice: 10 }],
+    } as ConfirmCatalogImportDto;
+    const expected = { requestedRows: 1, createdRows: 1, created: [] };
+    service.confirm.mockResolvedValue(expected);
+
+    await expect(controller.confirm(body)).resolves.toBe(expected);
+    expect(service.confirm).toHaveBeenCalledTimes(1);
+    expect(service.confirm).toHaveBeenCalledWith(body);
+    expect(service.previewCsv).not.toHaveBeenCalled();
   });
 });

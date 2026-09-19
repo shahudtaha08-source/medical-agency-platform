@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Post,
   UploadedFile,
@@ -20,17 +21,22 @@ import { RolesGuard } from "../common/guards/roles.guard";
 import { Roles } from "../common/decorators/roles.decorator";
 import { CatalogImportService } from "./catalog-import.service";
 import { ClientCatalogParseError } from "./client-catalog-parser";
+import { ConfirmCatalogImportDto } from "./dto/confirm-catalog-import.dto";
 
 /**
- * Staff/Admin catalog import preview API — POST /api/catalog-import/preview.
+ * Staff/Admin catalog import API.
  *
- * Thin by design: the multipart file is validated here, then handed to the
- * existing Phase 3.8B pipeline (parse → normalize → validate → master match)
- * which remains the single source of truth. This controller NEVER writes:
- * the service performs only read-only Master Medicine candidate lookups.
+ *   POST /api/catalog-import/preview — read-only preview of a client CSV
+ *     (parse → normalize → validate → master match). Performs NO writes.
+ *   POST /api/catalog-import/confirm — create-only, atomic commit of the
+ *     human-reviewed rows into the Shop Catalog. Never creates a Medicine,
+ *     never overwrites an existing shop entry.
+ *
+ * The controller stays thin: request shaping/validation lives in the DTOs,
+ * and all business rules live in CatalogImportService.
  *
  * Authorization matrix:
- *   STAFF / ADMIN → 200 preview
+ *   STAFF / ADMIN → 200/201
  *   CUSTOMER      → 403 (RolesGuard)
  *   Unauthenticated → 401 (JwtAuthGuard)
  */
@@ -146,5 +152,46 @@ export class CatalogImportController {
       // serializes a generic error without exposing stack traces.
       throw err;
     }
+  }
+
+  /**
+   * POST /api/catalog-import/confirm
+   * Commit human-reviewed rows to the Shop Catalog (create-only).
+   *
+   * JSON body: `{ rows: [{ sourceRowNumber, medicineId, sellingPrice,
+   * discountPercent?, isActive? }] }`. Every row is revalidated server-side
+   * and the whole batch is written in ONE atomic transaction — any conflict
+   * or failure rolls everything back (no partial imports). Master Medicine
+   * records are never created, and existing Shop Catalog entries are never
+   * overwritten.
+   */
+  @Post("confirm")
+  @ApiOperation({
+    summary: "Confirm a reviewed catalog import — STAFF/ADMIN only",
+    description:
+      "Creates Shop Catalog entries for the reviewed rows in a single atomic, " +
+      "create-only transaction. Existing Master Medicines only (never creates a " +
+      "Medicine); 404 if a medicineId does not exist; 409 if a medicine is " +
+      "already in the Shop Catalog, duplicated in the request, or inserted " +
+      "concurrently. Nothing is written when the batch fails.",
+  })
+  @ApiResponse({
+    status: 201,
+    description: "All reviewed rows were created atomically in the Shop Catalog",
+  })
+  @ApiResponse({
+    status: 400,
+    description: "Malformed body or invalid price/discount/row values",
+  })
+  @ApiResponse({ status: 401, description: "Unauthenticated" })
+  @ApiResponse({ status: 403, description: "Only STAFF and ADMIN may confirm catalog imports" })
+  @ApiResponse({ status: 404, description: "One or more Master Medicine ids do not exist" })
+  @ApiResponse({
+    status: 409,
+    description:
+      "Duplicate medicineId in the request, medicine already in the Shop Catalog, or a concurrent conflict",
+  })
+  async confirm(@Body() dto: ConfirmCatalogImportDto) {
+    return this.catalogImportService.confirm(dto);
   }
 }

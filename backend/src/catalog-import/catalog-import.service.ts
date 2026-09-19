@@ -1,4 +1,9 @@
-import { Injectable, Logger } from "@nestjs/common";
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { parseClientCatalogCsv } from "./client-catalog-parser";
@@ -19,15 +24,24 @@ import {
   matchMasterMedicine,
 } from "./match-master-medicine";
 import { RowIssue, validateRow } from "./row-validation";
+import {
+  ConfirmCatalogImportResult,
+  assertConfirmRowsValid,
+} from "./import-confirm";
+import { ConfirmCatalogImportDto } from "./dto/confirm-catalog-import.dto";
+import { computeFinalPrice } from "../shop-catalog/pricing";
 
 /**
- * PREVIEW-ONLY import foundation (data-independent).
+ * Client catalog import foundation.
  *
- * NO write methods exist here — on purpose. The future confirmed import
- * (client file → parse → normalize → match → PREVIEW → HUMAN REVIEW →
- * CONFIRM → create/update ShopMedicine) will build on these boundaries in
- * a later phase. Nothing in this service creates, updates, or deletes any
- * database record: only findMany reads against the Master Catalog.
+ * PREVIEW (read-only): parse → normalize → validate → master match. Nothing
+ * is written by previewCsv/buildPreview/matchOne.
+ *
+ * CONFIRM (write path, Phase 3.8E): the reviewed preview is turned into
+ * ShopMedicine entries in ONE atomic, create-only transaction. The Master
+ * Medicine catalog is NEVER written — only existing Master Medicines may be
+ * referenced, and no client-supplied name/manufacturer/pack/price/match
+ * status is ever trusted (every medicine is re-read authoritatively).
  */
 @Injectable()
 export class CatalogImportService {
@@ -225,5 +239,156 @@ export class CatalogImportService {
     );
 
     return { summary, results };
+  }
+
+  /**
+   * POST /api/catalog-import/confirm — commit reviewed rows to the Shop
+   * Catalog. STAFF/ADMIN only (enforced by the route guards).
+   *
+   * CONTRACT (all enforced server-side, nothing trusted from the preview):
+   *   - CREATE-ONLY: a medicine already in the Shop Catalog is never
+   *     overwritten (409). No ShopMedicine update/delete ever happens here.
+   *   - The Master Medicine catalog is NEVER written (medicine.create /
+   *     createMany are never called); medicineId must reference an existing
+   *     Medicine (404 otherwise).
+   *   - The whole request is validated BEFORE any row is created: duplicate
+   *     medicineId within the request (409) and any missing/existing medicine
+   *     abort the batch with zero writes.
+   *   - Then every row is created inside ONE Prisma $transaction. Any failure
+   *     rolls the whole batch back — no partial imports.
+   *   - A concurrent insert that collides on the unique medicineId constraint
+   *     (Prisma P2002) is mapped to 409; the transaction rolls back.
+   *   - No inventory, stock movement, cart, order, supplier or batch writes.
+   *
+   * Pricing is re-derived from the request's shop-specific fields only;
+   * Master MRP is never read or stored as a shop price.
+   */
+  async confirm(dto: ConfirmCatalogImportDto): Promise<ConfirmCatalogImportResult> {
+    const rows = dto?.rows ?? [];
+
+    // 1. Structural/business guard — defensive even outside the HTTP pipe.
+    assertConfirmRowsValid(rows);
+
+    // 2. Duplicate medicineId within one request is rejected outright: the
+    //    batch is create-only, so two rows for the same medicine is a
+    //    contradiction, not something to merge.
+    const firstRowByMedicineId = new Map<number, number>();
+    for (const row of rows) {
+      const first = firstRowByMedicineId.get(row.medicineId);
+      if (first !== undefined) {
+        throw new ConflictException(
+          `Master Medicine id ${row.medicineId} appears more than once in the ` +
+            `request (rows ${first} and ${row.sourceRowNumber}). Each medicine ` +
+            `may be imported at most once.`,
+        );
+      }
+      firstRowByMedicineId.set(row.medicineId, row.sourceRowNumber);
+    }
+    const medicineIds = [...firstRowByMedicineId.keys()];
+
+    // 3. Authoritative existence check — one bounded query, never N+1 and
+    //    never trusting any client-supplied medicine description.
+    const medicines = await this.prisma.medicine.findMany({
+      where: { id: { in: medicineIds } },
+      select: {
+        id: true,
+        name: true,
+        manufacturer: { select: { name: true } },
+      },
+    });
+    const medicineById = new Map(medicines.map((m) => [m.id, m]));
+
+    const missing = medicineIds.filter((id) => !medicineById.has(id));
+    if (missing.length > 0) {
+      throw new NotFoundException(
+        `Master Medicine not found: ${missing.join(", ")}`,
+      );
+    }
+
+    // 4. Create-only: reject anything already in the Shop Catalog (one query,
+    //    entire batch validated before a single write).
+    const existing = await this.prisma.shopMedicine.findMany({
+      where: { medicineId: { in: medicineIds } },
+      select: { id: true, medicineId: true },
+    });
+    if (existing.length > 0) {
+      const detail = existing
+        .map((e) => `medicine ${e.medicineId} (shop entry ${e.id})`)
+        .join(", ");
+      throw new ConflictException(
+        `Already in the Shop Catalog: ${detail}. Import is create-only and ` +
+          `never overwrites existing entries.`,
+      );
+    }
+
+    // 5. Whole batch validated — create every row in ONE transaction.
+    let created: Awaited<ReturnType<CatalogImportService["createShopEntries"]>>;
+    try {
+      created = await this.createShopEntries(rows);
+    } catch (err) {
+      // A concurrent confirmation inserted one of these medicines between the
+      // pre-check and the write. The unique constraint is the source of truth;
+      // the transaction has already rolled back.
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2002"
+      ) {
+        throw new ConflictException(
+          "One or more of these medicines were added to the Shop Catalog " +
+            "concurrently. Nothing was imported — refresh the preview and try again.",
+        );
+      }
+      throw err;
+    }
+
+    this.logger.log(
+      `Catalog import confirmed: ${created.length} ShopMedicine row(s) created in one transaction`,
+    );
+
+    return {
+      requestedRows: rows.length,
+      createdRows: created.length,
+      created: created.map(({ row, entry }) => {
+        const medicine = medicineById.get(row.medicineId)!;
+        return {
+          sourceRowNumber: row.sourceRowNumber,
+          medicineId: row.medicineId,
+          shopMedicineId: entry.id,
+          medicineName: medicine.name,
+          manufacturerName: medicine.manufacturer?.name ?? "",
+          sellingPrice: entry.sellingPrice.toFixed(2),
+          discountPercent: entry.discountPercent
+            ? entry.discountPercent.toFixed(2)
+            : null,
+          finalPrice: computeFinalPrice(entry.sellingPrice, entry.discountPercent),
+          isActive: entry.isActive,
+        };
+      }),
+    };
+  }
+
+  /**
+   * The single atomic write of a confirmation: one ShopMedicine.create per
+   * reviewed row, all inside one Prisma transaction. Any throw (including a
+   * P2002 unique-constraint race) rolls the entire batch back.
+   */
+  private createShopEntries(rows: ConfirmCatalogImportDto["rows"]) {
+    return this.prisma.$transaction(async (tx) => {
+      const results = [];
+      for (const row of rows) {
+        const entry = await tx.shopMedicine.create({
+          data: {
+            medicineId: row.medicineId,
+            sellingPrice: row.sellingPrice,
+            // Store null explicitly when absent — avoids 0 vs null ambiguity.
+            discountPercent: row.discountPercent ?? null,
+            // Respect the reviewer's choice; fall back to the schema default.
+            isActive: row.isActive ?? true,
+          },
+        });
+        results.push({ row, entry });
+      }
+      return results;
+    });
   }
 }
