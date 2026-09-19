@@ -57,28 +57,18 @@ export function OrderStatusControl({ order }: { order: StaffOrder }) {
             )}
 
             {showConfirmation && target && (
-              <div
-                className={`space-y-3 rounded-lg border p-3 ${
-                  target === "CANCELLED" ? "border-destructive/40 bg-destructive/5" : "border-border bg-muted/40"
-                }`}
-              >
+              <div className="space-y-3 rounded-lg border border-border bg-muted/40 p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={orderStatusVariant(order.status)}>{fmtStatus(order.status)}</Badge>
                   <ArrowRight size={14} className="text-muted-foreground" />
                   <Badge variant={orderStatusVariant(target)}>{fmtStatus(target)}</Badge>
                 </div>
-                {target === "CANCELLED" && (
-                  <p className="flex items-start gap-2 text-xs text-destructive">
-                    <ShieldAlert size={14} className="mt-0.5 shrink-0" />
-                    Cancelling is final — this order will be locked and can never move to another status again.
-                  </p>
-                )}
                 <div className="flex flex-wrap items-center gap-2">
                   <Button variant="ghost" size="sm" onClick={close} disabled={isPending}>
                     Cancel
                   </Button>
                   <Button
-                    variant={target === "CANCELLED" ? "destructive" : "default"}
+                    variant="default"
                     size="sm"
                     onClick={confirm}
                     disabled={isPending}

@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useOrder } from "@/hooks/use-orders";
 import { orderError } from "@/services/orders.service";
 import { fmtDate, fmtINR, fmtStatus, orderStatusVariant } from "./order-format";
+import { OrderCancelControl } from "./order-cancel-control";
 import { OrderStatusControl } from "./order-status-control";
 
 export function OrderDetail({ basePath }: { basePath: string }) {
@@ -90,6 +91,8 @@ export function OrderDetail({ basePath }: { basePath: string }) {
       </div>
 
       <OrderStatusControl order={order} />
+
+      <OrderCancelControl order={order} />
 
       <Card>
         <CardHeader className="pb-2">

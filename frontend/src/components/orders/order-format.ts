@@ -31,12 +31,28 @@ export const fmtStatus = (status: OrderStatus) => ORDER_STATUS_LABELS[status] ??
 /**
  * UI presentation of the backend's controlled status workflow (UX only —
  * the backend authoritatively validates every transition server-side).
+ *
+ * CANCELLED is deliberately absent: cancellation restores inventory and is a
+ * separate, explicitly-confirmed action (PATCH /api/orders/:id/cancel), never
+ * an ordinary status transition.
  */
 export const NEXT_ORDER_STATUSES: Record<OrderStatus, readonly OrderStatus[]> = {
-  PENDING: ["CONFIRMED", "CANCELLED"],
-  CONFIRMED: ["PROCESSING", "CANCELLED"],
-  PROCESSING: ["READY", "CANCELLED"],
-  READY: ["COMPLETED", "CANCELLED"],
+  PENDING: ["CONFIRMED"],
+  CONFIRMED: ["PROCESSING"],
+  PROCESSING: ["READY"],
+  READY: ["COMPLETED"],
   COMPLETED: [],
   CANCELLED: [],
 };
+
+/** Statuses the backend allows cancelling (mirrors the backend's isCancellable). */
+export const CANCELLABLE_ORDER_STATUSES: readonly OrderStatus[] = [
+  "PENDING",
+  "CONFIRMED",
+  "PROCESSING",
+  "READY",
+];
+
+export function isCancellableOrderStatus(status: OrderStatus): boolean {
+  return CANCELLABLE_ORDER_STATUSES.includes(status);
+}
