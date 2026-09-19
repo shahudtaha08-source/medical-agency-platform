@@ -1,11 +1,13 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { parseClientCatalogCsv } from "./client-catalog-parser";
 import {
   ClientCatalogRow,
   NormalizedClientRow,
   normalizeRow,
 } from "./client-catalog-row";
+import { ClientCatalogImportResult, buildImportPreview } from "./import-preview";
 import {
   MasterCandidate,
   MatchResult,
@@ -44,6 +46,18 @@ export class CatalogImportService {
   async matchNormalized(normalized: NormalizedClientRow): Promise<MatchResult> {
     const candidates = await this.findCandidates(normalized);
     return matchMasterMedicine(normalized, candidates);
+  }
+
+  /**
+   * Parse -> normalize -> validate preview for whole CSV documents.
+   * DB-free on purpose: matching is a later, separate stage, so nothing is
+   * read from or written to the database here (valid rows carry the
+   * normalized form the matching phase consumes).
+   *
+   * @throws ClientCatalogParseError for structurally invalid CSV
+   */
+  previewCsv(input: string): ClientCatalogImportResult {
+    return buildImportPreview(parseClientCatalogCsv(input));
   }
 
   /**
