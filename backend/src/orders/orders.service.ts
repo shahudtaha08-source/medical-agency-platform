@@ -301,6 +301,11 @@ export class OrdersService {
    * Only the status column is ever written — subtotal, OrderItems, historical
    * snapshots, customer ownership, cart, inventory, and stock movements are
    * untouched by design.
+   *
+   * CANCELLED is deliberately rejected here (409): it is not a bare status
+   * flip — cancellation restores inventory and therefore must go through the
+   * dedicated cancel operation (PATCH /api/orders/:id/cancel → cancelOrder()).
+   * The generic mutation path never writes CANCELLED.
    */
   async updateStatus(orderId: number, status: OrderStatus): Promise<StaffOrderResponse> {
     const existing = await this.prisma.order.findUnique({
@@ -309,6 +314,16 @@ export class OrdersService {
     });
     if (!existing) {
       throw new NotFoundException("Order not found");
+    }
+
+    // Cancellation is the ONLY status change with inventory side effects.
+    // The generic status endpoint must not perform ANY → CANCELLED directly;
+    // that is the exclusive job of cancelOrder() via PATCH /api/orders/:id/cancel.
+    if (status === OrderStatus.CANCELLED) {
+      throw new ConflictException(
+        `Cannot set order #${orderId} to CANCELLED via the status endpoint — ` +
+          `cancellation restores inventory and must use PATCH /api/orders/:id/cancel`,
+      );
     }
 
     if (!isAllowedTransition(existing.status, status)) {

@@ -147,7 +147,9 @@ export class OrdersController {
     summary: "Update order status — STAFF/ADMIN only",
     description:
       "Transitions an order through the controlled workflow " +
-      "(PENDING → CONFIRMED → PROCESSING → READY → COMPLETED, or CANCELLED from any active state). " +
+      "(PENDING → CONFIRMED → PROCESSING → READY → COMPLETED). " +
+      "CANCELLED is REJECTED here (409): cancellation restores inventory and must use the dedicated " +
+      "endpoint PATCH /api/orders/:id/cancel. " +
       "Only the status field is accepted and only the status column is written — subtotal, order " +
       "items, historical snapshots, ownership, cart, inventory, and stock movements are never touched. " +
       "The write is atomic and guarded against concurrent updates (WHERE id AND status = current), " +
@@ -159,7 +161,7 @@ export class OrdersController {
   @ApiResponse({ status: 401, description: "Unauthenticated" })
   @ApiResponse({ status: 403, description: "Only STAFF or ADMIN can update order status" })
   @ApiResponse({ status: 404, description: "Order not found" })
-  @ApiResponse({ status: 409, description: "Invalid transition or concurrent status change" })
+  @ApiResponse({ status: 409, description: "Invalid transition, CANCELLED target (must use PATCH /api/orders/:id/cancel), or concurrent status change" })
   updateOrderStatus(
     @Param("id", ParseIntPipe) id: number,
     @Body() dto: UpdateOrderStatusDto,

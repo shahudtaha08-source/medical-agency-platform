@@ -630,10 +630,13 @@ describe("OrdersService — status workflow (unit, in-memory)", () => {
     expect(updated.customer).toEqual({ id: 1, email: "cust1@test", fullName: "Customer One", phone: "111" });
   });
 
-  it("PENDING → CANCELLED works", async () => {
-    const { service } = buildStatusDb(OrderStatus.PENDING);
-    const updated = await service.updateStatus(11, OrderStatus.CANCELLED);
-    expect(updated.status).toBe(OrderStatus.CANCELLED);
+  it("PENDING → CANCELLED via the status endpoint is rejected (409) — order, inventory, movements untouched", async () => {
+    const { service, prisma } = buildStatusDb(OrderStatus.PENDING);
+    await expect(service.updateStatus(11, OrderStatus.CANCELLED)).rejects.toBeInstanceOf(ConflictException);
+
+    expect(prisma.__fixtures.orders.find((o) => o.id === 11)!.status).toBe(OrderStatus.PENDING);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+    expect(prisma.__fixtures.stockMovements).toHaveLength(0);
   });
 
   it("CONFIRMED → PROCESSING works", async () => {
@@ -642,10 +645,13 @@ describe("OrdersService — status workflow (unit, in-memory)", () => {
     expect(updated.status).toBe(OrderStatus.PROCESSING);
   });
 
-  it("CONFIRMED → CANCELLED works", async () => {
-    const { service } = buildStatusDb(OrderStatus.CONFIRMED);
-    const updated = await service.updateStatus(11, OrderStatus.CANCELLED);
-    expect(updated.status).toBe(OrderStatus.CANCELLED);
+  it("CONFIRMED → CANCELLED via the status endpoint is rejected (409) — order, inventory, movements untouched", async () => {
+    const { service, prisma } = buildStatusDb(OrderStatus.CONFIRMED);
+    await expect(service.updateStatus(11, OrderStatus.CANCELLED)).rejects.toBeInstanceOf(ConflictException);
+
+    expect(prisma.__fixtures.orders.find((o) => o.id === 11)!.status).toBe(OrderStatus.CONFIRMED);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+    expect(prisma.__fixtures.stockMovements).toHaveLength(0);
   });
 
   it("PROCESSING → READY works", async () => {
@@ -654,10 +660,13 @@ describe("OrdersService — status workflow (unit, in-memory)", () => {
     expect(updated.status).toBe(OrderStatus.READY);
   });
 
-  it("PROCESSING → CANCELLED works", async () => {
-    const { service } = buildStatusDb(OrderStatus.PROCESSING);
-    const updated = await service.updateStatus(11, OrderStatus.CANCELLED);
-    expect(updated.status).toBe(OrderStatus.CANCELLED);
+  it("PROCESSING → CANCELLED via the status endpoint is rejected (409) — order, inventory, movements untouched", async () => {
+    const { service, prisma } = buildStatusDb(OrderStatus.PROCESSING);
+    await expect(service.updateStatus(11, OrderStatus.CANCELLED)).rejects.toBeInstanceOf(ConflictException);
+
+    expect(prisma.__fixtures.orders.find((o) => o.id === 11)!.status).toBe(OrderStatus.PROCESSING);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+    expect(prisma.__fixtures.stockMovements).toHaveLength(0);
   });
 
   it("READY → COMPLETED works", async () => {
@@ -666,13 +675,23 @@ describe("OrdersService — status workflow (unit, in-memory)", () => {
     expect(updated.status).toBe(OrderStatus.COMPLETED);
   });
 
-  it("READY → CANCELLED works", async () => {
-    const { service } = buildStatusDb(OrderStatus.READY);
-    const updated = await service.updateStatus(11, OrderStatus.CANCELLED);
-    expect(updated.status).toBe(OrderStatus.CANCELLED);
+  it("READY → CANCELLED via the status endpoint is rejected (409) — order, inventory, movements untouched", async () => {
+    const { service, prisma } = buildStatusDb(OrderStatus.READY);
+    await expect(service.updateStatus(11, OrderStatus.CANCELLED)).rejects.toBeInstanceOf(ConflictException);
+
+    expect(prisma.__fixtures.orders.find((o) => o.id === 11)!.status).toBe(OrderStatus.READY);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+    expect(prisma.__fixtures.stockMovements).toHaveLength(0);
   });
 
-  it("a COMPLETED order cannot change (409, matrix has no edges)", async () => {
+  it("the CANCELLED rejection message points the caller to the dedicated cancellation endpoint", async () => {
+    const { service } = buildStatusDb(OrderStatus.PENDING);
+    await expect(service.updateStatus(11, OrderStatus.CANCELLED)).rejects.toMatchObject({
+      message: expect.stringMatching(/\/api\/orders\/:id\/cancel/),
+    });
+  });
+
+  it("a COMPLETED order cannot change (409) — every target is rejected, CANCELLED included", async () => {
     const { service } = buildStatusDb(OrderStatus.COMPLETED);
     await expect(service.updateStatus(11, OrderStatus.CANCELLED)).rejects.toBeInstanceOf(ConflictException);
     await expect(service.updateStatus(11, OrderStatus.READY)).rejects.toBeInstanceOf(ConflictException);
@@ -926,6 +945,22 @@ describe("OrdersService — cancellation with exact inventory restoration (unit,
     expect(prisma.__fixtures.stockMovements).toHaveLength(1);
   });
 
+  it("a rejected status→CANCELLED attempt leaves the order cancellable — dedicated endpoint still restores exactly", async () => {
+    const { service, prisma } = await buildOrderedDb();
+    // Batch 31: 4 → 2, OUTWARD ORDER-1 exists; nothing restored yet.
+    await expect(service.updateStatus(1, OrderStatus.CANCELLED)).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.__fixtures.orders.find((o) => o.id === 1)!.status).toBe(OrderStatus.PENDING);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(2);
+    expect(prisma.__fixtures.stockMovements).toHaveLength(1); // no INWARD ever created
+
+    const cancelled = await service.cancelOrder(staff, 1);
+    expect(cancelled.status).toBe(OrderStatus.CANCELLED);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+    expect(
+      prisma.__fixtures.stockMovements.filter((m) => m.referenceNumber === "ORDER-1-CANCEL"),
+    ).toHaveLength(1);
+  });
+
   it("a COMPLETED order cannot be cancelled (409) and nothing is restored", async () => {
     const db = await buildOrderedDb();
     await db.service.updateStatus(1, OrderStatus.CONFIRMED);
@@ -940,9 +975,10 @@ describe("OrdersService — cancellation with exact inventory restoration (unit,
 
   it("an already-CANCELLED order refuses cancellation (409) — stock can never be restored twice", async () => {
     const db = await buildOrderedDb();
-    // Cancelled through the STATUS endpoint, which changes status only and
-    // does NOT restore stock (Phase 3.6A contract).
-    await db.service.updateStatus(1, OrderStatus.CANCELLED);
+    // Simulate an order cancelled before the hardened path existed (Phase
+    // 3.6A contract: status flipped via the status endpoint, inventory never
+    // restored). The dedicated cancel endpoint must refuse to restore it.
+    db.prisma.__fixtures.orders.find((o) => o.id === 1)!.status = OrderStatus.CANCELLED;
 
     await expect(db.service.cancelOrder(staff, 1)).rejects.toBeInstanceOf(ConflictException);
     expect(db.prisma.__fixtures.orders.find((o) => o.id === 1)!.status).toBe(OrderStatus.CANCELLED);
