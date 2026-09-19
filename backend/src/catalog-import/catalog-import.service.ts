@@ -7,7 +7,12 @@ import {
   NormalizedClientRow,
   normalizeRow,
 } from "./client-catalog-row";
-import { ClientCatalogImportResult, buildImportPreview } from "./import-preview";
+import {
+  ClientCatalogPreviewRow,
+  MatchedClientCatalogImportResult,
+  buildImportPreview,
+  toClientCatalogPreviewMatch,
+} from "./import-preview";
 import {
   MasterCandidate,
   MatchResult,
@@ -49,21 +54,57 @@ export class CatalogImportService {
   }
 
   /**
-   * Parse -> normalize -> validate preview for whole CSV documents.
-   * DB-free on purpose: matching is a later, separate stage, so nothing is
-   * read from or written to the database here (valid rows carry the
-   * normalized form the matching phase consumes).
+   * Full import preview pipeline for a CSV document: parse -> normalize ->
+   * validate -> master match. READ-ONLY: matching looks up targeted Master
+   * Medicine candidates (bounded, indexed-equality/prefix-friendly reads);
+   * this method never creates, updates, or deletes anything.
+   *
+   * Invalid rows (Phase 3.8A validation failures) are NEVER matched — they
+   * keep importable=false and match=null. Valid rows receive one of
+   * MATCHED / UNMATCHED / AMBIGUOUS.
    *
    * @throws ClientCatalogParseError for structurally invalid CSV
    */
-  previewCsv(input: string): ClientCatalogImportResult {
-    return buildImportPreview(parseClientCatalogCsv(input));
+  async previewCsv(input: string): Promise<MatchedClientCatalogImportResult> {
+    const base = buildImportPreview(parseClientCatalogCsv(input));
+    let matchedRows = 0;
+    let unmatchedRows = 0;
+    let ambiguousRows = 0;
+
+    const rows: ClientCatalogPreviewRow[] = [];
+    for (const row of base.rows) {
+      if (!row.importable) {
+        rows.push({ ...row, match: null });
+        continue;
+      }
+
+      const result = await this.matchNormalized(row.normalized);
+      if (result.status === "MATCHED") matchedRows += 1;
+      else if (result.status === "AMBIGUOUS") ambiguousRows += 1;
+      else unmatchedRows += 1;
+
+      rows.push({ ...row, match: toClientCatalogPreviewMatch(result) });
+    }
+
+    this.logger.log(
+      `Import preview for ${base.totalRows} rows: ${matchedRows} matched, ` +
+        `${ambiguousRows} ambiguous, ${unmatchedRows} unmatched (no writes performed)`,
+    );
+
+    return {
+      ...base,
+      rows,
+      matchedRows,
+      unmatchedRows,
+      ambiguousRows,
+    };
   }
 
   /**
    * Fetch possible Master Medicines for a row. Broad but bounded reads:
    * by clientSku-as-exact-name (some clients use the brand name as SKU)
    * and by first-token name search. Unioned and de-duplicated, capped.
+   * orderBy id asc keeps the candidate array deterministic for review.
    */
   private async findCandidates(
     normalized: NormalizedClientRow,
@@ -95,7 +136,10 @@ export class CatalogImportService {
     const rows = await this.prisma.medicine.findMany({
       where: { OR: filters },
       select,
-      take: 50,
+      // Bounded on purpose: the pure matcher re-verifies every rule in
+      // memory, so a capped candidate set can never fabricate a match.
+      take: 250,
+      orderBy: { id: "asc" },
     });
 
     const seen = new Set<number>();

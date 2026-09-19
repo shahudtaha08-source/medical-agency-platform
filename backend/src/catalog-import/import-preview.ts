@@ -1,5 +1,6 @@
 import {
   ClientCatalogRow,
+  MatchStatus,
   NormalizedClientRow,
   normalizeRow,
 } from "./client-catalog-row";
@@ -8,12 +9,17 @@ import {
   ParsedClientCatalog,
   ParsedClientCatalogRow,
 } from "./client-catalog-parser";
+import {
+  MatchCandidateRef,
+  MatchResult,
+} from "./match-master-medicine";
 import { RowIssue, validateRow } from "./row-validation";
 
 /**
- * DB-free preview assembly: parse -> normalize -> validate. Matching is a
- * later, separate stage (buildImportPreview makes no database calls and does
- * not run the matching engine — valid rows are handed to it unchanged).
+ * DB-free preview assembly: parse -> normalize -> validate -> match metadata.
+ * buildImportPreview itself makes no database calls and does not run the
+ * matching engine; the service layer attaches per-row match results via
+ * toClientCatalogPreviewMatch after read-only candidate lookup.
  *
  * WRITES NOTHING and READS NOTHING from the database.
  */
@@ -42,6 +48,30 @@ export interface ClientCatalogPreviewRow {
   issues: RowIssue[];
   /** Flattened row + field + reason errors (parse and validation). */
   errors: ClientCatalogRowError[];
+  /**
+   * Master matching outcome. Set only by the matching preview pipeline;
+   * invalid rows keep this null and are never matched.
+   */
+  match: ClientCatalogPreviewMatch | null;
+}
+
+/** Safe master-matching outcome attached to an importable preview row. */
+export interface ClientCatalogPreviewMatch {
+  status: MatchStatus;
+  /** Set only when status = MATCHED. */
+  medicineId: number | null;
+  /** Matched master medicine name (review info; MATCHED only). */
+  medicineName: string | null;
+  /** Matched master manufacturer name (review info; MATCHED only). */
+  manufacturerName: string | null;
+  /** Matched master pack size (review info; MATCHED only). */
+  packSizeRaw: string | null;
+  /** Tier that produced the decision (1–5; 0 when no candidates). */
+  tier: number;
+  /** Safe, human-readable reason. Never a stack trace. */
+  reason: string;
+  /** Candidate masters — the pick for MATCHED, the options for AMBIGUOUS. */
+  candidates: MatchCandidateRef[];
 }
 
 export interface ClientCatalogImportResult {
@@ -51,6 +81,18 @@ export interface ClientCatalogImportResult {
   invalidRows: number;
   rows: ClientCatalogPreviewRow[];
   errors: ClientCatalogRowError[];
+}
+
+/**
+ * Full preview (base fields + match summary counts). Produced by the
+ * async matching pipeline on the service layer; backward-compatible with
+ * ClientCatalogImportResult, which it extends.
+ */
+export interface MatchedClientCatalogImportResult
+  extends ClientCatalogImportResult {
+  matchedRows: number;
+  unmatchedRows: number;
+  ambiguousRows: number;
 }
 
 const ISSUE_ERROR: Readonly<
@@ -135,5 +177,25 @@ function buildPreviewRow(
     parseIssues,
     issues,
     errors: [...parseErrors, ...issueErrors],
+    // Pure preview performs no matching — the matching pipeline replaces
+    // this with the actual Master Medicine outcome for importable rows.
+    match: null,
+  };
+}
+
+/** Map a pure matcher result into the safe outer preview shape. */
+export function toClientCatalogPreviewMatch(
+  result: MatchResult,
+): ClientCatalogPreviewMatch {
+  const chosen = result.status === "MATCHED" ? result.candidates[0] ?? null : null;
+  return {
+    status: result.status,
+    medicineId: chosen?.medicineId ?? null,
+    medicineName: chosen?.name ?? null,
+    manufacturerName: chosen?.manufacturerName ?? null,
+    packSizeRaw: chosen?.packSizeRaw ?? null,
+    tier: result.tier,
+    reason: result.reason,
+    candidates: result.candidates,
   };
 }
