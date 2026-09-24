@@ -4,9 +4,10 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { MovementType, OrderStatus, Prisma, Role } from "@prisma/client";
+import { MovementType, OrderStatus, PaymentStatus, Prisma, Role } from "@prisma/client";
 import type { Decimal } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
+import { OrderBillingSnapshotService } from "../order-billing-snapshot/order-billing-snapshot.service";
 import { computeFinalPrice } from "../shop-catalog/pricing";
 import { QueryOrdersDto } from "./dto/query-orders.dto";
 import {
@@ -28,7 +29,10 @@ import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
  *   4. deducts InventoryBatch quantities using the SAME row-locking strategy
  *      as StockMovementsService (SELECT ... FOR UPDATE, FEFO ordering)
  *   5. writes one OUTWARD StockMovement per actually-deducted batch
- *   6. clears the customer's CartItems (cart row itself is kept)
+ *   6. freezes the immutable billing snapshot (seller / buyer / place of
+ *      supply) — Phase 5.11, INSIDE the same transaction via
+ *      OrderBillingSnapshotService.createInTransaction
+ *   7. clears the customer's CartItems (cart row itself is kept)
  *
  * Any failure anywhere rolls back EVERYTHING: no partial order, no partial
  * deduction, no orphan movement, cart untouched.
@@ -200,7 +204,10 @@ const BATCH_ALLOCATION_ORDER: Prisma.Enumerable<Prisma.InventoryBatchOrderByWith
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly billingSnapshotService: OrderBillingSnapshotService,
+  ) {}
 
   /**
    * GET /api/orders — role-aware order list, newest first, paginated.
@@ -377,7 +384,10 @@ export class OrdersService {
    * The original OUTWARD movements are never touched (append-only), and
    * restoration movements are written with referenceNumber
    * `ORDER-<id>-CANCEL` and type INWARD. OrderItem snapshots, subtotal, and
-   * ownership are unchanged. No refund, payment, or wallet logic exists here.
+   * ownership are unchanged. No refund or gateway logic exists here; as of
+   * Phase 4.1 any PENDING/PROCESSING payment intent for the order is marked
+   * CANCELLED inside this same transaction (a SUCCEEDED payment is left
+   * untouched — refunding it is future gateway work).
    */
   async cancelOrder(user: AuthenticatedUser, orderId: number): Promise<StaffOrderResponse> {
     await this.prisma.$transaction(async (tx) => {
@@ -461,6 +471,22 @@ export class OrdersService {
           `Order #${orderId} was updated concurrently. Refresh and try again.`,
         );
       }
+
+      // ---- 5. Payment housekeeping (Phase 4.1 foundation) ----
+      // Inside the SAME transaction: any PENDING/PROCESSING payment intent is
+      // marked CANCELLED so a cancelled order never retains a processable
+      // payment. A SUCCEEDED payment is deliberately left untouched — it
+      // represents money the customer must be refunded, which is gateway-
+      // specific work for a later phase (never fabricated here). No-op when
+      // the order has no payment. This updates ONLY the payment row; order/
+      // inventory/movement semantics above are unchanged.
+      await tx.payment.updateMany({
+        where: {
+          orderId,
+          status: { in: [PaymentStatus.PENDING, PaymentStatus.PROCESSING] },
+        },
+        data: { status: PaymentStatus.CANCELLED },
+      });
     });
 
     const updated = await this.prisma.order.findUnique({
@@ -612,6 +638,13 @@ export class OrdersService {
         },
         include: { items: true },
       });
+
+      // ---- 6. Freeze the immutable billing snapshot (Phase 5.11) ----
+      // Seller / buyer / place-of-supply are composed from the CURRENT
+      // profiles INSIDE this same transaction (snapshot service reuses its own
+      // buildSnapshot logic). If the snapshot cannot be frozen the whole order
+      // rolls back — a placed order always carries its billing history.
+      await this.billingSnapshotService.createInTransaction(tx, order.id);
 
       // ---- 7. Deduct inventory + write one OUTWARD movement per batch ----
       for (const allocation of allocations) {

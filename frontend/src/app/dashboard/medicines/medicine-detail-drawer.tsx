@@ -3,6 +3,8 @@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
 import { useMedicine, useMedicineAlternatives, useMedicineVariants } from "@/hooks/use-medicines";
+import { MedicineTaxClassificationSection } from "@/components/medicine-tax-classification/medicine-tax-classification";
+import { useAuthStore } from "@/store/auth-store";
 import type { Medicine } from "@/types/medicine";
 
 const fmtINR = (value: string) =>
@@ -56,6 +58,8 @@ export function MedicineDetailDrawer({ medicineId, onOpenChange }: MedicineDetai
   const { data: medicine, isLoading } = useMedicine(medicineId);
   const { data: alternatives, isLoading: alternativesLoading } = useMedicineAlternatives(medicineId);
   const { data: variants, isLoading: variantsLoading } = useMedicineVariants(medicineId);
+  const role = useAuthStore((s) => s.user?.role);
+  const canManageTax = role === "STAFF" || role === "ADMIN";
 
   return (
     <Sheet open={medicineId !== null} onOpenChange={onOpenChange}>
@@ -125,6 +129,7 @@ export function MedicineDetailDrawer({ medicineId, onOpenChange }: MedicineDetai
             </div>
 
             <div className="space-y-6">
+              {canManageTax && <MedicineTaxClassificationSection medicineId={medicine.id} />}
               <RelatedMedicineList
                 title="Alternatives (same ingredient + strength, other manufacturers)"
                 items={alternatives?.data}

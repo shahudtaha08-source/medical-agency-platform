@@ -5,6 +5,7 @@
  * Deliberately EXCLUDED by design — these fields never exist on these types:
  *   - Master Medicine.mrp (customer price comes only from ShopMedicine)
  *   - purchasePrice / supplier / InventoryBatch internals / StockMovement
+ *   - exact stock quantities (customers see only the coarse stockStatus)
  */
 
 export type StockStatus = "IN_STOCK" | "OUT_OF_STOCK";
@@ -24,8 +25,8 @@ export interface CustomerCatalogItem {
   discountPercent: string | null;
   /** Server-computed final price = sellingPrice × (1 − discount/100). */
   finalPrice: string;
+  /** Coarse availability only — no exact stock count is exposed. */
   stockStatus: StockStatus;
-  availableQuantity: number;
 }
 
 export interface PaginatedCustomerCatalog {

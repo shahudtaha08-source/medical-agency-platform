@@ -44,3 +44,21 @@ export interface PaginatedInventory {
     totalPages: number;
   };
 }
+
+/** Body for POST /inventory/batches — mirrors CreateInventoryBatchDto. */
+export interface CreateInventoryBatchInput {
+  medicineId: number;
+  batchNumber: string;
+  expiryDate: string;
+  quantity: number;
+  purchasePrice: number;
+  sellingPrice: number;
+  minimumStockThreshold?: number;
+  supplierId?: number;
+}
+
+/** Response for DELETE /inventory/batches/:id (ADMIN only). */
+export interface DeleteInventoryBatchResult {
+  id: number;
+  deleted: boolean;
+}

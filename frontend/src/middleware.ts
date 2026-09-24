@@ -14,6 +14,11 @@ const ROLE_ROUTES: Record<string, Role[]> = {
   "/customer": ["CUSTOMER", "STAFF", "ADMIN"], // staff/admin can view customer area if needed
   "/staff": ["STAFF", "ADMIN"],
   "/admin": ["ADMIN"],
+  // Legacy distribution dashboard — pre-role-split UI, any authenticated
+  // user may use it. Listed so the matcher's "/dashboard/:path*" entry has
+  // a matching zone (otherwise every /dashboard route silently bypasses
+  // this middleware).
+  "/dashboard": ["CUSTOMER", "STAFF", "ADMIN"],
 };
 
 function getTokenAndRole(request: NextRequest): { token: string | null; role: Role | null } {

@@ -37,6 +37,8 @@ model User {
 
   cart Cart?
 
+  billingProfile CustomerBillingProfile?
+
   orders Order[]
 
   @@index([role])
@@ -125,6 +127,9 @@ model Medicine {
   // Relation to shop catalog entry (at most one per master medicine)
   shopMedicine ShopMedicine?
 
+  // Relation to tax classification (at most one per master medicine)
+  medicineTaxClassification MedicineTaxClassification?
+
   @@index([manufacturerId])
   @@index([packForm])
   @@index([name])
@@ -151,6 +156,52 @@ model ImportBatch {
 
   @@index([sourceFile, status])
   @@map("import_batches")
+}
+
+// ============================================================
+// Medicine Tax Classification — Phase 5.4 HSN/GST foundation.
+//
+// A separate 1:1 table keyed on the MASTER Medicine (never ShopMedicine).
+// ShopMedicine holds selling configuration ONLY; HSN/GST classification
+// belongs to the underlying medicine/SKU.
+//
+// UNKNOWN/PENDING SEMANTICS:
+//   - hsnCode / gstRate / cessRate are NULL until the client/CA supplies
+//     authoritative values. NO rate (5% / 18% / anything) is ever assumed.
+//   - taxability defaults to PENDING. TAXABLE / EXEMPT / NIL_RATED /
+//     NON_TAXABLE are only set explicitly from authoritative data.
+//   - the table is EMPTY at migration time and grows lazily, row by row,
+//     only when STAFF/ADMIN saves a classification — so the existing
+//     253,973 medicine rows need no backfill and are never touched.
+//
+// HSN is stored structurally (4/6/8 digits) and is NEVER validated against
+// a government master or derived from the medicine name — the API never
+// auto-assigns HSN or GST values.
+//
+// No tax calculation / CGST / SGST / IGST / CESS / invoice logic exists in
+// this phase — this is classification storage only.
+// ============================================================
+
+enum TaxabilityStatus {
+  PENDING
+  TAXABLE
+  EXEMPT
+  NIL_RATED
+  NON_TAXABLE
+}
+
+model MedicineTaxClassification {
+  id          Int              @id @default(autoincrement())
+  medicineId  Int              @unique @map("medicine_id")
+  medicine    Medicine         @relation(fields: [medicineId], references: [id], onUpdate: Cascade, onDelete: Cascade)
+  hsnCode     String?          @map("hsn_code")
+  gstRate     Decimal?         @db.Decimal(5, 2) @map("gst_rate")
+  taxability  TaxabilityStatus @default(PENDING) @map("taxability_status")
+  cessRate    Decimal?         @db.Decimal(5, 2) @map("cess_rate")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@map("medicine_tax_classifications")
 }
 
 // ============================================================
@@ -325,6 +376,44 @@ enum OrderStatus {
   CANCELLED
 }
 
+// ============================================================
+// Payment — foundation for a FUTURE payment-gateway integration.
+// (Phase 4.1) No Razorpay/Stripe/PayPal/UPI SDK is integrated yet.
+//
+// RELATIONSHIP: Order → one Payment (@unique orderId). The smallest
+// correct design for this product: no attempts/history tables. Provider
+// retries are represented safely by a SINGLE idempotent payment row whose
+// status is mutated by the (future) gateway lifecycle — the unique
+// constraint guarantees one logical payment per order forever.
+//
+// AMOUNT AUTHORITY: `amount` is ALWAYS derived server-side from the
+// authoritative Order.subtotal at intent-creation time. It is never read
+// from any client payload, and the creation endpoint accepts no amount.
+// Pricing logic is never duplicated client-side.
+//
+// PROVIDER: the only value today is MANUAL — the "no real gateway yet"
+// sentinel. providerPaymentId / providerOrderId stay null until a real
+// gateway attaches them.
+//
+// STATUS: PENDING → PROCESSING → SUCCEEDED | FAILED. CANCELLED and
+// REFUNDED are terminal outcomes managed by future flows. Status is only
+// ever written by backend code (webhook/worker later) — never by a client.
+// ============================================================
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentProvider {
+  MANUAL
+  RAZORPAY
+}
+
 model Order {
   id        Int         @id @default(autoincrement())
   userId    Int         @map("user_id")
@@ -335,6 +424,24 @@ model Order {
   updatedAt DateTime    @updatedAt @map("updated_at")
 
   items OrderItem[]
+
+  payment Payment?
+
+  // Phase 5.5 — immutable historical seller/buyer + place-of-supply snapshot.
+  // Never routed through public/customer APIs; created only by the protected
+  // snapshot service and read by Staff/Admin for future invoice verification.
+  billingSnapshot OrderBillingSnapshot?
+
+  // Phase 5.7 — immutable GST invoice (1:1, orderId UNIQUE). Created ONLY via
+  // the internal InvoiceService.createInvoiceForOrder(); there is no public
+  // create endpoint. The invoice owns its snapshot copies of seller/buyer/POS
+  // and the calculated tax — it never re-reads live profiles after creation.
+  invoice Invoice?
+
+  // Phase 5.9 — immutable credit notes for this order (created ONLY via the
+  // internal CreditNotesService after a full refund; no public/the client
+  // cannot create one). One refund → one credit note (payment_id UNIQUE).
+  creditNotes CreditNote[]
 
   @@index([userId, createdAt])
   @@map("orders")
@@ -351,11 +458,565 @@ model OrderItem {
   manufacturerName String   @map("manufacturer_name")
   packSize         String   @map("pack_size")
   quantity         Int
-  unitPrice        Decimal  @db.Decimal(12, 2)
-  lineTotal        Decimal  @db.Decimal(12, 2)
+  unitPrice        Decimal  @db.Decimal(12, 2) @map("unit_price")
+  lineTotal        Decimal  @db.Decimal(12, 2) @map("line_total")
   createdAt        DateTime @default(now()) @map("created_at")
 
   @@index([orderId])
   @@index([shopMedicineId])
   @@map("order_items")
+}
+
+model Payment {
+  id               Int             @id @default(autoincrement())
+  orderId          Int             @unique @map("order_id")
+  order            Order           @relation(fields: [orderId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  amount           Decimal         @db.Decimal(12, 2) // server-derived from Order.subtotal — never client-supplied
+  currency         String          @default("INR") // platform operating currency; recorded server-side
+  status           PaymentStatus   @default(PENDING)
+  provider         PaymentProvider @default(MANUAL)
+  providerPaymentId String?        @map("provider_payment_id") // attached only by a real gateway later
+  providerOrderId   String?        @map("provider_order_id") // attached only by a real gateway later
+  // Phase 5.8 — refund reconciliation metadata. Written ONLY on the guarded
+  // SUCCEEDED -> REFUNDED transition (a full refund), and immutable afterwards.
+  // `providerRefundId` is the Razorpay refund entity id (`rfnd_*`) that
+  // created the money movement; `refundedAt` is the server timestamp of the
+  // confirmed transition; `refundAmount`/`refundCurrency` are the exact
+  // refunded amount (always == Payment.amount / INR for a full refund).
+  providerRefundId String?         @map("provider_refund_id")
+  refundedAt       DateTime?       @map("refunded_at")
+  refundAmount     Decimal?        @db.Decimal(12, 2) @map("refund_amount")
+  refundCurrency   String?         @map("refund_currency")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+
+  // Phase 5.7 — an order may later carry a single immutable GST invoice, which
+  // (when a payment row exists at invoice time) records this payment's id as a
+  // nullable historical reference. The invoice is deletion-agnostic: deleting a
+  // payment never cascades to the invoice (SET NULL on invoice.payment_id).
+  invoice Invoice[]
+
+  // Phase 5.9 — the immutable credit note(s) documenting this payment's full
+  // refund. At most ONE (credit_notes.payment_id is UNIQUE).
+  creditNote CreditNote?
+
+  @@index([status])
+  @@index([provider])
+  @@map("payments")
+}
+
+// ============================================================
+// Order Billing Snapshot — Phase 5.5 Immutable Seller/Buyer + Place of Supply.
+//
+// THE PURPOSE: future invoices must NOT depend on the CURRENT BusinessProfile
+// or CustomerBillingProfile. Once an invoice is issued it must preserve the
+// values that existed at snapshot time, even if the seller's GSTIN/address or
+// the customer's billing address changes later. This table stores that
+// historical copy, so no one ever "fixes" a past invoice by changing a live
+// profile.
+//
+//   - 1:1 with Order (orderId is UNIQUE). The snapshot belongs to exactly one
+//     order and shares the order's lifecycle (ON DELETE CASCADE), mirroring
+//     OrderItem.
+//   - IMMUTABLE BY DESIGN: the service exposes only find() + create(). There
+//     is NO update/delete pathway — no PATCH route, nothing a customer or a
+//     staff/admin user can edit. A future correction flow is a separate,
+//     controlled process (out of scope this phase).
+//   - EVERY FIELD IS NULLABLE. Client data is still pending; NULL is the
+//     honest "not known at snapshot time" and NO fake GSTIN/PAN/decision is
+//     ever inserted. GSTIN / businessName stay optional (B2B is not assumed;
+//     it is not enforced in this phase).
+//   - placeOfSupplyState / StateCode are RESOLVED at snapshot time from the
+//     customer billing state — never inferred from pincode, phone, GSTIN,
+//     city, IP, or a browser/location API, and never calculated from tax.
+//   - Creation is IDEMPOTENT: a second create for the same order returns the
+//     existing snapshot unchanged (designed for a future invoice trigger that
+//     may legitimately re-invoke it). Creation composes LIVE profiles into a
+//     copy transactionally and never references the profiles afterward.
+// ============================================================
+
+model OrderBillingSnapshot {
+  id                          Int      @id @default(autoincrement())
+  orderId                     Int      @unique @map("order_id")
+  order                       Order    @relation(fields: [orderId], references: [id], onUpdate: Cascade, onDelete: Cascade)
+
+  // ---- Seller snapshot (copied from BusinessProfile at creation) ----
+  sellerLegalName             String?  @map("seller_legal_name")
+  sellerTradeName             String?  @map("seller_trade_name")
+  sellerGstin                 String?  @map("seller_gstin")
+  sellerPan                   String?  @map("seller_pan")
+  sellerAddressLine1          String?  @map("seller_address_line_1")
+  sellerAddressLine2          String?  @map("seller_address_line_2")
+  sellerCity                  String?  @map("seller_city")
+  sellerState                 String?  @map("seller_state")
+  sellerStateCode             String?  @map("seller_state_code")
+  sellerPincode               String?  @map("seller_pincode")
+
+  // ---- Buyer snapshot (copied from the order owner's CustomerBillingProfile) ----
+  buyerFullName               String?  @map("buyer_full_name")
+  buyerBusinessName           String?  @map("buyer_business_name")
+  buyerGstin                  String?  @map("buyer_gstin")
+  buyerEmail                  String?  @map("buyer_email")
+  buyerPhone                  String?  @map("buyer_phone")
+  buyerAddressLine1           String?  @map("buyer_address_line_1")
+  buyerAddressLine2           String?  @map("buyer_address_line_2")
+  buyerCity                   String?  @map("buyer_city")
+  buyerState                  String?  @map("buyer_state")
+  buyerStateCode              String?  @map("buyer_state_code")
+  buyerPincode                String?  @map("buyer_pincode")
+
+  // ---- Place of supply (resolved, never calculated, never inferred) ----
+  placeOfSupplyState          String?  @map("place_of_supply_state")
+  placeOfSupplyStateCode      String?  @map("place_of_supply_state_code")
+
+  createdAt                   DateTime @default(now()) @map("created_at")
+
+  @@map("order_billing_snapshots")
+}
+
+// ============================================================
+// Invoice — Phase 5.7 Immutable GST Invoice.
+//
+// THE PURPOSE: a frozen, GST-corrected invoice for an order, built ONLY from
+// historical/authoritative stored data and the pure GST engine. It is created
+// EXCLUSIVELY through the internal InvoiceService.createInvoiceForOrder() —
+// there is NO public create endpoint, NO auto-trigger from order/payment
+// movement, and NO editing/voiding pathway in this phase.
+//
+// DATA SOURCES (all authoritative, never invented):
+//   - commercial   → OrderItem historical snapshot (medicine identity,
+//                    quantity, unitPrice). Never current catalog/medicine/
+//                    inventory prices.
+//   - tax/HSN      → MedicineTaxClassification by medicineId. A missing
+//                    classification, or a PENDING/blank-incomplete one, is a
+//                    controlled error — invoice creation FAILS (no 5%/18%/0%
+//                    defaults, no inter/intra guess).
+//   - seller/buyer/POS → OrderBillingSnapshot copy. A missing snapshot fails
+//                    creation. Live BusinessProfile / CustomerBillingProfile
+//                    are NEVER re-read after creation.
+//   - tax mode     → BusinessProfile.pricingTaxMode at creation. PENDING fails
+//                    creation; the resolved mode (INCLUSIVE/EXCLUSIVE) is
+//                    frozen into invoices.tax_mode.
+//   - GST math     → the Phase 5.6 pure GST engine (calculateGstDocument).
+//                    This model NEVER duplicates tax formulas.
+//
+// NUMBERING: invoices.invoice_number is UNIQUE and derived from a DB-backed,
+// per-financial-year sequence (invoice_number_counters, atomic upsert). The
+// format "INV/{FY}/{seq:06d}" is a platform-internal canonical format — NOT
+// legally mandated, not derived from any government rule.
+//
+// IMMUTABILITY: fields are written once at create() and never updated or
+// deleted by the service. The invoice records its own frozen copies of the
+// seller/buyer/POS snapshot values, the resolved tax mode, and every line
+// component (rates, HSN, taxable amount, CGST/SGST/IGST/cess, totals) so a
+// later profile/classification change can never silently alter this record.
+//
+// totalTax === cgst + sgst + igst + cess (exact); totalAmount === taxable +
+// totalTax === sum(lineTotal) (engine invariants, verified in tests).
+// ============================================================
+
+enum InvoiceTaxMode {
+  INCLUSIVE
+  EXCLUSIVE
+}
+
+model Invoice {
+  id            Int            @id @default(autoincrement())
+  orderId       Int            @unique @map("order_id")
+  order         Order          @relation(fields: [orderId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  invoiceNumber String         @unique @map("invoice_number")
+  financialYear String         @map("financial_year")
+  invoiceDate   DateTime       @map("invoice_date")
+  taxMode       InvoiceTaxMode @map("tax_mode")
+  currency      String         @default("INR")
+
+  // ---- Seller snapshot copy (from OrderBillingSnapshot, frozen) ----
+  sellerLegalName    String? @map("seller_legal_name")
+  sellerTradeName    String? @map("seller_trade_name")
+  sellerGstin        String? @map("seller_gstin")
+  sellerPan          String? @map("seller_pan")
+  sellerAddressLine1 String? @map("seller_address_line_1")
+  sellerAddressLine2 String? @map("seller_address_line_2")
+  sellerCity         String? @map("seller_city")
+  sellerState        String? @map("seller_state")
+  sellerStateCode    String? @map("seller_state_code")
+  sellerPincode      String? @map("seller_pincode")
+
+  // ---- Buyer snapshot copy (from OrderBillingSnapshot, frozen) ----
+  buyerFullName     String? @map("buyer_full_name")
+  buyerBusinessName String? @map("buyer_business_name")
+  buyerGstin        String? @map("buyer_gstin")
+  buyerEmail        String? @map("buyer_email")
+  buyerPhone        String? @map("buyer_phone")
+  buyerAddressLine1 String? @map("buyer_address_line_1")
+  buyerAddressLine2 String? @map("buyer_address_line_2")
+  buyerCity         String? @map("buyer_city")
+  buyerState        String? @map("buyer_state")
+  buyerStateCode    String? @map("buyer_state_code")
+  buyerPincode      String? @map("buyer_pincode")
+
+  // ---- Place of supply (resolved in the snapshot, copied, frozen) ----
+  placeOfSupplyState     String? @map("place_of_supply_state")
+  placeOfSupplyStateCode String? @map("place_of_supply_state_code")
+
+  // ---- Document amounts (GST engine output, frozen) ----
+  grossAmount   Decimal @db.Decimal(12, 2) @map("gross_amount")
+  taxableAmount Decimal @db.Decimal(12, 2) @map("taxable_amount")
+  cgstAmount    Decimal @db.Decimal(12, 2) @map("cgst_amount")
+  sgstAmount    Decimal @db.Decimal(12, 2) @map("sgst_amount")
+  igstAmount    Decimal @db.Decimal(12, 2) @map("igst_amount")
+  cessAmount    Decimal @db.Decimal(12, 2) @map("cess_amount")
+  totalTax      Decimal @db.Decimal(12, 2) @map("total_tax")
+  totalAmount   Decimal @db.Decimal(12, 2) @map("total_amount")
+
+  // Historical reference to the single Payment of the order when one existed
+  // at creation time (never a dependency — the invoice stores all its values).
+  paymentId Int?     @map("payment_id")
+  payment   Payment? @relation(fields: [paymentId], references: [id], onUpdate: Cascade, onDelete: SetNull)
+
+  items     InvoiceItem[]
+
+  // Phase 5.9 — credit notes that reference this invoice as their ORIGINAL
+  // invoice (money/refund reversal documents issued after a full refund).
+  creditNotes CreditNote[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([invoiceDate])
+  @@map("invoices")
+}
+
+// ============================================================
+// InvoiceItem — one frozen line of an Invoice.
+//
+// Built ONLY from the historical OrderItem (commercial) + the
+// MedicineTaxClassification (tax/HSN) + the GST engine line result. `medicineId`
+// is a plain historical reference (nullable, no FK): the invoice line must
+// survive even if the master Medicine row is later deleted — the record is
+// self-contained. `medicineId` is written from the order item whenever it is
+// present (order items always carry it); the column is nullable only to keep
+// this table independent of the live catalog.
+// ============================================================
+
+model InvoiceItem {
+  id               Int             @id @default(autoincrement())
+  invoiceId        Int             @map("invoice_id")
+  invoice          Invoice         @relation(fields: [invoiceId], references: [id], onUpdate: Cascade, onDelete: Cascade)
+  medicineId       Int?            @map("medicine_id")
+  medicineName     String          @map("medicine_name")
+  manufacturerName String          @map("manufacturer_name")
+  packSize         String          @map("pack_size")
+  hsnCode          String?         @map("hsn_code")
+  quantity         Int
+  unitPrice        Decimal         @db.Decimal(12, 2) @map("unit_price")
+  taxability       TaxabilityStatus
+  gstRate          Decimal?        @db.Decimal(5, 2) @map("gst_rate")
+  cessRate         Decimal?        @db.Decimal(5, 2) @map("cess_rate")
+  taxableAmount    Decimal         @db.Decimal(12, 2) @map("taxable_amount")
+  cgstAmount       Decimal         @db.Decimal(12, 2) @map("cgst_amount")
+  sgstAmount       Decimal         @db.Decimal(12, 2) @map("sgst_amount")
+  igstAmount       Decimal         @db.Decimal(12, 2) @map("igst_amount")
+  cessAmount       Decimal         @db.Decimal(12, 2) @map("cess_amount")
+  totalTax         Decimal         @db.Decimal(12, 2) @map("total_tax")
+  lineTotal        Decimal         @db.Decimal(12, 2) @map("line_total")
+  createdAt        DateTime        @default(now()) @map("created_at")
+
+  @@index([invoiceId])
+  @@map("invoice_items")
+}
+
+// ============================================================
+// InvoiceNumberCounter — DB-backed per-financial-year invoice sequence.
+//
+// The ONE authoritative source of invoice numbers. Financial years follow the
+// Indian April 1 – March 31 convention. The next number is allocated by an
+// atomic upsert (`increment`) under the unique financial_year constraint, so
+// concurrent invoice creations can never mint the same number (no MAX+1, no
+// random, no timestamps, no client-side values). A rolled-back transaction
+// rolls its allocation back with it.
+// ============================================================
+
+model InvoiceNumberCounter {
+  id            Int      @id @default(autoincrement())
+  financialYear String   @unique @map("financial_year")
+  lastSequence  Int      @map("last_sequence")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("invoice_number_counters")
+}
+
+// ============================================================
+// Customer Billing Profile — Phase 5.3 Customer Billing foundation.
+//
+// Customer-entered billing information, captured ONCE per customer and
+// reusable by future GST/POS/invoice processing. NOT an authentication
+// store: User remains the single source of identity/credentials and this
+// model never holds a password or login email authority.
+//
+//   - userId is UNIQUE → exactly one billing profile per User (1:1).
+//   - Every billing field is NULLABLE. GSTIN/business details are NOT
+//     mandatory — a consumer (B2C) customer may never provide them.
+//   - Nothing is ever seeded or invented: the table stays empty until a
+//     customer actually saves billing information.
+//   - This table is NOT snapshotted onto Order/OrderItem in this phase and
+//     no tax/invoice logic reads it yet (that belongs to later phases).
+// ============================================================
+
+model CustomerBillingProfile {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @unique @map("user_id")
+  user         User     @relation(fields: [userId], references: [id], onUpdate: Cascade, onDelete: Cascade)
+  fullName     String?  @map("full_name")
+  businessName String?  @map("business_name")
+  gstin        String?
+  addressLine1 String?  @map("address_line1")
+  addressLine2 String?  @map("address_line2")
+  city         String?
+  state        String?
+  stateCode    String?  @map("state_code")
+  pincode      String?
+  phone        String?
+  email        String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("customer_billing_profiles")
+}
+
+// ============================================================
+// Business / Seller Profile — Phase 5.2 GST & Invoice foundation.
+//
+// A SINGLETON configuration row (fixed id = 1) holding the seller identity
+// fields future GST/invoice/snapshot features will read. This is NOT a tax
+// engine and NOT invoice generation — it only stores client configuration.
+//
+// UNKNOWN/PENDING SEMANTICS:
+//   - gstRegistrationStatus and pricingTaxMode default to PENDING.
+//   - b2bEnabled and eInvoicingEnabled are tri-state NULLABLE: NULL means
+//     "the client has not decided yet" — false would be a real business
+//     decision and is never assumed.
+//   - identity/contact fields (legalName, gstin, pan, address, phone, ...)
+//     are NULL until the client supplies real data. NO fake government or
+//     business identifiers are ever inserted.
+//
+// Validation is STRUCTURAL ONLY (shape of a GSTIN/PAN/pincode), never a
+// check of registration status or ownership — see the BusinessProfileModule
+// DTO. No invoice/tax-line/HSN table exists yet by design.
+// ============================================================
+
+enum GSTRegistrationStatus {
+  PENDING
+  REGISTERED
+  NOT_REGISTERED
+}
+
+enum PricingTaxMode {
+  PENDING
+  INCLUSIVE
+  EXCLUSIVE
+}
+
+model BusinessProfile {
+  id                    Int                  @id
+  legalName             String?              @map("legal_name")
+  tradeName             String?              @map("trade_name")
+  gstin                 String?
+  pan                   String?
+  addressLine1          String?              @map("address_line1")
+  addressLine2          String?              @map("address_line2")
+  city                  String?
+  state                 String?
+  stateCode             String?              @map("state_code")
+  pincode               String?
+  phone                 String?
+  email                 String?
+  gstRegistrationStatus GSTRegistrationStatus @default(PENDING) @map("gst_registration_status")
+  pricingTaxMode        PricingTaxMode        @default(PENDING) @map("pricing_tax_mode")
+  b2bEnabled            Boolean?              @map("b2b_enabled")
+  eInvoicingEnabled     Boolean?              @map("e_invoicing_enabled")
+  createdAt             DateTime              @default(now()) @map("created_at")
+  updatedAt             DateTime              @updatedAt @map("updated_at")
+
+  @@map("business_profiles")
+}
+
+// ============================================================
+// CreditNote + CreditNoteItem + CreditNoteNumberCounter — Phase 5.9
+// Credit Note Foundation.
+//
+// THE PURPOSE: an immutable, self-contained, downstream financial document
+// that reverses an ALREADY-ISSUED Phase 5.7 GST invoice after the Phase 5.8
+// full refund of the order's payment. Created EXCLUSIVELY through the internal
+// CreditNotesService.createCreditNoteForRefund(paymentId) — there is NO public
+// create endpoint, NO auto-trigger from the refund endpoint, and NO editing or
+// deleting pathway. (The STAFF/ADMIN POST route is an explicit, empty-body
+// operation that only invokes the same internal service.)
+//
+// CHAIN (upstream → downstream):
+//   Order 1:1 Payment → (full refund, Phase 5.8) → CreditNote → original Invoice.
+//   One refund → one credit note: credit_notes.payment_id is UNIQUE.
+//   CreditNote references the original Invoice (orderId is 1:1 across the
+//   chain) and copies the frozen invoice number/date for humans.
+//
+// DATA SOURCES (all authoritative historical, never invented):
+//   - amounts/tax  → REVERSED from the frozen Invoice + InvoiceItem rows
+//                    (copied verbatim — CGST/SGST/IGST/cess/taxable/totals).
+//                    NO GST formula is re-run here and no current
+//                    MedicineTaxClassification or live profile is ever read.
+//                    The credit note is a *reversal* of the invoice's own
+//                    stored tax position, not a new calculation.
+//   - seller/buyer/POS → copied from the frozen Invoice (itself a copy of the
+//                    OrderBillingSnapshot) — live profiles are never consulted.
+//   - configuration → BusinessProfile must exist and pricingTaxMode must be
+//                    decided (PENDING FAILS creation) — mirroring invoice.
+//   - reconciliation → Payment must be REFUNDED with complete Phase 5.8 refund
+//                    metadata (providerRefundId/refundedAt/refundAmount/
+//                    refundCurrency), and BOTH Payment.amount == refundAmount
+//                    AND Invoice.totalAmount == Payment.amount must hold
+//                    exactly. Any mismatch FAILS CLOSED — no orphan rounding,
+//                    no invented partial reversal, no 1-paise drift.
+//
+// NUMBERING: credit_notes.credit_note_number is UNIQUE and derived from a
+// DB-backed per-financial-year sequence (credit_note_number_counters, the same
+// proven atomic-upsert architecture as invoices). Format "CN/{FY}/{seq:06d}".
+//
+// IMMUTABILITY: fields are written once at create() and never updated or
+// deleted. The document carries its own frozen copies of seller/buyer/POS,
+// tax mode, line components, and the original invoice reference, so no later
+// change to any live or upstream record can silently alter it.
+// ============================================================
+
+// ============================================================
+// CreditNoteNumberCounter — DB-backed per-financial-year credit-note sequence.
+// A SEPARATE table from invoice_number_counters so the CN/{FY} series can
+// never collide with INV/{FY}. Sequence allocation is an atomic upsert
+// increment under the unique financial_year key — concurrent credit-note
+// creations can never mint the same number (no MAX+1, no random, no
+// timestamps, no client-side values). A rolled-back transaction rolls its
+// allocation back with it.
+// ============================================================
+
+model CreditNoteNumberCounter {
+  id            Int      @id @default(autoincrement())
+  financialYear String   @unique @map("financial_year")
+  lastSequence  Int      @map("last_sequence")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("credit_note_number_counters")
+}
+
+// ============================================================
+// CreditNote — one immutable full-refund credit note (Phase 5.9).
+//
+// Upstream: the order's single Payment (REFUNDED, full Phase 5.8 metadata)
+//          + the order's single Invoice (issued, complete).
+// The credit note documents the money actually returned to the customer —
+// its totalAmount must reconcile EXACTLY with the refunded payment amount.
+// ============================================================
+
+model CreditNote {
+  id               Int             @id @default(autoincrement())
+  creditNoteNumber String          @unique @map("credit_note_number")
+  financialYear    String          @map("financial_year")
+  issuedAt         DateTime        @map("issued_at")
+  taxMode          InvoiceTaxMode  @map("tax_mode")
+  currency         String          @default("INR")
+  reason           String
+
+  // ---- Linkages (one refund → one credit note; -- original invoice ----
+  orderId             Int      @map("order_id")
+  order               Order    @relation(fields: [orderId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  paymentId           Int      @unique @map("payment_id")
+  payment             Payment  @relation(fields: [paymentId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  invoiceId           Int      @map("invoice_id")
+  invoice             Invoice  @relation(fields: [invoiceId], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  originalInvoiceNumber String @map("original_invoice_number")
+  originalInvoiceDate   DateTime @map("original_invoice_date")
+
+  // ---- Seller snapshot copy (from the ORIGINAL INVOICE, frozen) ----
+  sellerLegalName    String? @map("seller_legal_name")
+  sellerTradeName    String? @map("seller_trade_name")
+  sellerGstin        String? @map("seller_gstin")
+  sellerPan          String? @map("seller_pan")
+  sellerAddressLine1 String? @map("seller_address_line_1")
+  sellerAddressLine2 String? @map("seller_address_line_2")
+  sellerCity         String? @map("seller_city")
+  sellerState        String? @map("seller_state")
+  sellerStateCode    String? @map("seller_state_code")
+  sellerPincode      String? @map("seller_pincode")
+
+  // ---- Buyer snapshot copy (from the ORIGINAL INVOICE, frozen) ----
+  buyerFullName     String? @map("buyer_full_name")
+  buyerBusinessName String? @map("buyer_business_name")
+  buyerGstin        String? @map("buyer_gstin")
+  buyerEmail        String? @map("buyer_email")
+  buyerPhone        String? @map("buyer_phone")
+  buyerAddressLine1 String? @map("buyer_address_line_1")
+  buyerAddressLine2 String? @map("buyer_address_line_2")
+  buyerCity         String? @map("buyer_city")
+  buyerState        String? @map("buyer_state")
+  buyerStateCode    String? @map("buyer_state_code")
+  buyerPincode      String? @map("buyer_pincode")
+
+  // ---- Place of supply (copied from the ORIGINAL INVOICE, frozen) ----
+  placeOfSupplyState     String? @map("place_of_supply_state")
+  placeOfSupplyStateCode String? @map("place_of_supply_state_code")
+
+  // ---- Document amounts (REVERSED from the frozen invoice, copied verbatim) ----
+  grossAmount   Decimal @db.Decimal(12, 2) @map("gross_amount")
+  taxableAmount Decimal @db.Decimal(12, 2) @map("taxable_amount")
+  cgstAmount    Decimal @db.Decimal(12, 2) @map("cgst_amount")
+  sgstAmount    Decimal @db.Decimal(12, 2) @map("sgst_amount")
+  igstAmount    Decimal @db.Decimal(12, 2) @map("igst_amount")
+  cessAmount    Decimal @db.Decimal(12, 2) @map("cess_amount")
+  totalTax      Decimal @db.Decimal(12, 2) @map("total_tax")
+  totalAmount   Decimal @db.Decimal(12, 2) @map("total_amount")
+
+  items     CreditNoteItem[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([financialYear])
+  @@map("credit_notes")
+}
+
+// ============================================================
+// CreditNoteItem — one frozen reversed line of a CreditNote.
+//
+// A verbatim copy of the ORIGINAL InvoiceItem's stored values (commercial
+// identity, HSN, taxability, rates, and every tax component). `invoiceItemId`
+// and `medicineId` are plain historical references (nullable, no FK): the line
+// is self-contained and survives even if the upstream rows are later deleted.
+// Nothing here is recalculated — the reversal IS the original invoice's line.
+// ============================================================
+
+model CreditNoteItem {
+  id               Int             @id @default(autoincrement())
+  creditNoteId     Int             @map("credit_note_id")
+  creditNote       CreditNote      @relation(fields: [creditNoteId], references: [id], onUpdate: Cascade, onDelete: Cascade)
+  invoiceItemId    Int?            @map("invoice_item_id")
+  medicineId       Int?            @map("medicine_id")
+  medicineName     String          @map("medicine_name")
+  manufacturerName String          @map("manufacturer_name")
+  packSize         String          @map("pack_size")
+  hsnCode          String?         @map("hsn_code")
+  quantity         Int
+  unitPrice        Decimal         @db.Decimal(12, 2) @map("unit_price")
+  taxability       TaxabilityStatus
+  gstRate          Decimal?        @db.Decimal(5, 2) @map("gst_rate")
+  cessRate         Decimal?        @db.Decimal(5, 2) @map("cess_rate")
+  taxableAmount    Decimal         @db.Decimal(12, 2) @map("taxable_amount")
+  cgstAmount       Decimal         @db.Decimal(12, 2) @map("cgst_amount")
+  sgstAmount       Decimal         @db.Decimal(12, 2) @map("sgst_amount")
+  igstAmount       Decimal         @db.Decimal(12, 2) @map("igst_amount")
+  cessAmount       Decimal         @db.Decimal(12, 2) @map("cess_amount")
+  totalTax         Decimal         @db.Decimal(12, 2) @map("total_tax")
+  lineTotal        Decimal         @db.Decimal(12, 2) @map("line_total")
+  createdAt        DateTime        @default(now()) @map("created_at")
+
+  @@index([creditNoteId])
+  @@map("credit_note_items")
 }

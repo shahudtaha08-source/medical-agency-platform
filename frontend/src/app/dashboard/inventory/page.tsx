@@ -39,11 +39,11 @@ const columns: ColumnDef<InventoryBatch>[] = [
 
 export default function InventoryPage() {
   const [search, setSearch] = useState("");
-  const debouncedSearch = useDebounce(search, 350);
+  const debouncedBatchNumber = useDebounce(search, 350);
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
   const [selectedBatch, setSelectedBatch] = useState<InventoryBatch | null>(null);
 
-  const { data, isLoading, isError } = useInventoryList(pagination.pageIndex + 1, pagination.pageSize, debouncedSearch || undefined);
+  const { data, isLoading, isError } = useInventoryList(pagination.pageIndex + 1, pagination.pageSize, debouncedBatchNumber || undefined);
 
   const columnsMemo = useMemo(() => columns, []);
 
@@ -61,7 +61,7 @@ export default function InventoryPage() {
           </div>
           <h3 className="font-semibold mb-1">Inventory API not connected</h3>
           <p className="text-sm text-muted-foreground max-w-sm">
-            This page is wired to <code className="text-xs">GET /inventory</code>, but no response was received
+            This page is wired to <code className="text-xs">GET /inventory/batches</code>, but no response was received
             from this environment&apos;s backend. Once your local Inventory API is running, this page will populate
             automatically.
           </p>
@@ -76,7 +76,7 @@ export default function InventoryPage() {
                 setSearch(e.target.value);
                 setPagination((p) => ({ ...p, pageIndex: 0 }));
               }}
-              placeholder="Search by batch or medicine…"
+              placeholder="Search by batch number…"
               className="outline-none text-sm w-full bg-transparent"
             />
           </div>

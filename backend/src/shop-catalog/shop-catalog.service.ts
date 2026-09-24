@@ -296,6 +296,10 @@ export class ShopCatalogService {
 
     return {
       data: rows.map((row) => {
+        // The summed batch quantity is used ONLY to derive the coarse stock
+        // status. It is never returned to customers — exposing an exact stock
+        // count is internal inventory information. Staff/Admin read real
+        // quantities through the inventory endpoints instead.
         const availableQuantity = stockByMedicineId.get(row.medicineId) ?? 0;
         return {
           // Shop entry id — the id customers reference.
@@ -313,7 +317,6 @@ export class ShopCatalogService {
           stockStatus: (availableQuantity > 0
             ? "IN_STOCK"
             : "OUT_OF_STOCK") as StockStatus,
-          availableQuantity,
         };
       }),
       meta: {

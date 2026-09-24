@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
-import { OrderStatus, Prisma, Role } from "@prisma/client";
+import { OrderStatus, PaymentStatus, Prisma, Role } from "@prisma/client";
 import { validate } from "class-validator";
 import { OrdersService } from "./orders.service";
+import { OrderBillingSnapshotService } from "../order-billing-snapshot/order-billing-snapshot.service";
 import { computeFinalPrice } from "../shop-catalog/pricing";
 import { isAllowedTransition, isCancellable } from "./order-status-workflow";
 import { UpdateOrderStatusDto } from "./dto/update-order-status.dto";
@@ -46,10 +47,41 @@ function buildDb() {
     { id: 4, email: "admin@test", role: "ADMIN", fullName: "Admin User", phone: "444", passwordHash: "hash-4" },
   ];
   const stockMovements: any[] = [];
+  const payments: any[] = [];
   const orders: any[] = [];
   const orderItems: any[] = [];
+  const orderBillingSnapshots: any[] = [];
   let nextOrderId = 1;
   let nextOrderItemId = 1;
+
+  // Phase 5.5/5.11 fixture profiles the real OrderBillingSnapshotService reads
+  // through the SAME mock tx as order creation (it is genuinely composed inside
+  // the order's $transaction — the unit test proves the wiring).
+  const sellerProfile = {
+    legalName: "Shree Mayur Medical",
+    tradeName: null as string | null,
+    gstin: null as string | null,
+    pan: null as string | null,
+    addressLine1: null as string | null,
+    addressLine2: null as string | null,
+    city: null as string | null,
+    state: null as string | null,
+    stateCode: null as string | null,
+    pincode: null as string | null,
+  };
+  const buyerProfile = {
+    fullName: "Customer One",
+    businessName: null as string | null,
+    gstin: null as string | null,
+    email: "cust1@test",
+    phone: "111",
+    addressLine1: null as string | null,
+    addressLine2: null as string | null,
+    city: null as string | null,
+    state: null as string | null,
+    stateCode: null as string | null,
+    pincode: null as string | null,
+  };
 
   // Real Prisma resolves the order.user relation for the staff include AND
   // projects it through the `select` the service passes — so passwordHash
@@ -127,6 +159,11 @@ function buildDb() {
         }
         return order;
       }),
+      // Read the row the snapshot service needs (id + owner) inside the SAME tx.
+      findUnique: jest.fn(async ({ where: { id } }: any) => {
+        const order = orders.find((o) => o.id === id);
+        return order ? { id: order.id, userId: order.userId } : null;
+      }),
     // Conditional status write INSIDE the transaction (cancellation) — mirrors
     // the main prisma.order.updateMany mock.
     updateMany: jest.fn(async ({ where, data }: any) => {
@@ -135,6 +172,23 @@ function buildDb() {
       order.status = data.status;
       return { count: 1 };
     }),
+    },
+    // Phase 5.11 — the billing snapshot service is composed INSIDE the same tx.
+    orderBillingSnapshot: {
+      findUnique: jest.fn(async ({ where }: any) =>
+        orderBillingSnapshots.find((s) => s.orderId === where.orderId) ?? null),
+      create: jest.fn(async ({ data }: any) => {
+        const row = { id: orderBillingSnapshots.length + 1, ...data };
+        orderBillingSnapshots.push(row);
+        return row;
+      }),
+    },
+    businessProfile: {
+      findUnique: jest.fn(async () => ({ ...sellerProfile })),
+    },
+    customerBillingProfile: {
+      findUnique: jest.fn(async ({ where: { userId } }: any) =>
+        userId === 1 ? { ...buyerProfile } : null),
     },
     inventoryBatch: {
       update: jest.fn(async ({ where: { id }, data }: any) => {
@@ -160,6 +214,17 @@ function buildDb() {
         return scoped;
       }),
     },
+    payment: {
+      updateMany: jest.fn(async ({ where, data }: any) => {
+        const selected = payments.filter(
+          (p) =>
+            p.orderId === where.orderId &&
+            where.status?.in?.includes(p.status),
+        );
+        for (const p of selected) p.status = data.status;
+        return { count: selected.length };
+      }),
+    },
   };
 
   const prisma = {
@@ -174,6 +239,7 @@ function buildDb() {
         stockMovements: [...stockMovements],
         orderItems: [...orderItems],
         orders: orders.map((o) => ({ ...o, items: [...o.items] })),
+        orderBillingSnapshots: [...orderBillingSnapshots],
       };
       try {
         return await fn(tx);
@@ -183,6 +249,7 @@ function buildDb() {
         stockMovements.splice(0, stockMovements.length, ...snapshot.stockMovements);
         orderItems.splice(0, orderItems.length, ...snapshot.orderItems);
         orders.splice(0, orders.length, ...snapshot.orders);
+        orderBillingSnapshots.splice(0, orderBillingSnapshots.length, ...snapshot.orderBillingSnapshots);
         throw err;
       }
     }),
@@ -223,12 +290,17 @@ function buildDb() {
       users,
       get cartItems() { return cartItems; },
       stockMovements,
+      payments,
       orders,
       orderItems,
+      orderBillingSnapshots,
     },
   };
 
-  const service = new OrdersService(prisma as any);
+  const service = new OrdersService(
+    prisma as any,
+    new OrderBillingSnapshotService(prisma as any),
+  );
   return { service, prisma };
 }
 
@@ -281,6 +353,34 @@ describe("OrdersService — atomic order creation from cart (unit, in-memory)", 
     // Cart cleared, cart row kept.
     expect(prisma.__fixtures.cartItems).toHaveLength(0);
     expect(prisma.__fixtures.carts).toHaveLength(1);
+
+    // Phase 5.11: the immutable billing snapshot was composed INSIDE the SAME
+    // transaction, copying the CURRENT seller/buyer profiles (nulls stay null).
+    expect(prisma.__fixtures.orderBillingSnapshots).toHaveLength(1);
+    expect(prisma.__fixtures.orderBillingSnapshots[0]).toMatchObject({
+      orderId: 1,
+      sellerLegalName: "Shree Mayur Medical",
+      buyerFullName: "Customer One",
+      buyerEmail: "cust1@test",
+      placeOfSupplyState: null,
+    });
+  });
+
+  it("rolls back the ENTIRE order when the billing snapshot cannot be frozen", async () => {
+    const { service, prisma } = buildDb();
+    // The snapshot service reads the seller profile through the SAME tx; make
+    // that read fail so the snapshot cannot be composed. The whole order
+    // placement must roll back — order, items, inventory, movements, snapshot.
+    prisma.__tx.businessProfile.findUnique.mockRejectedValueOnce(new Error("db down"));
+
+    await expect(service.createFromCart(1, "cust@test")).rejects.toThrow(/db down/);
+
+    expect(prisma.__fixtures.orders).toHaveLength(0);
+    expect(prisma.__fixtures.orderItems).toHaveLength(0);
+    expect(prisma.__fixtures.stockMovements).toHaveLength(0);
+    expect(prisma.__fixtures.orderBillingSnapshots).toHaveLength(0);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+    expect(prisma.__fixtures.cartItems).toHaveLength(1);
   });
 
   it("snapshots unit price from ShopMedicine final price (shared helper), never MRP or batch sellingPrice", async () => {
@@ -1039,5 +1139,54 @@ describe("OrdersService — cancellation with exact inventory restoration (unit,
     expect(view.status).toBe(OrderStatus.CANCELLED);
     expect(view.subtotal).toBe("180.00");
     expect(view.items).toHaveLength(1);
+  });
+
+  it("marks a PENDING payment intent CANCELLED in the SAME transaction as the order cancellation", async () => {
+    const { service, prisma } = await buildOrderedDb();
+    prisma.__fixtures.payments.push({
+      id: 1, orderId: 1, amount: D("180.00"), currency: "INR",
+      status: PaymentStatus.PENDING, provider: "MANUAL",
+      providerPaymentId: null, providerOrderId: null,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+
+    await service.cancelOrder(staff, 1);
+
+    expect(prisma.__fixtures.payments.find((p) => p.orderId === 1)!.status).toBe(PaymentStatus.CANCELLED);
+    // Cancellation semantics unchanged.
+    expect(prisma.__fixtures.orders.find((o) => o.id === 1)!.status).toBe(OrderStatus.CANCELLED);
+    expect(prisma.__fixtures.inventoryBatches.find((b) => b.id === 31)!.quantity).toBe(4);
+  });
+
+  it("marks a PROCESSING payment intent CANCELLED on cancellation, but never touches a SUCCEEDED one", async () => {
+    const { service, prisma } = await buildOrderedDb();
+    prisma.__fixtures.payments.push(
+      { id: 1, orderId: 1, amount: D("180.00"), currency: "INR", status: PaymentStatus.PROCESSING, provider: "MANUAL", providerPaymentId: null, providerOrderId: null, createdAt: new Date(), updatedAt: new Date() },
+      { id: 2, orderId: 2, amount: D("45.00"), currency: "INR", status: PaymentStatus.SUCCEEDED, provider: "MANUAL", providerPaymentId: "pay_x", providerOrderId: null, createdAt: new Date(), updatedAt: new Date() },
+    );
+
+    await service.cancelOrder(staff, 1);
+
+    expect(prisma.__fixtures.payments.find((p) => p.orderId === 1)!.status).toBe(PaymentStatus.CANCELLED);
+    // No fake refund: a SUCCEEDED payment is untouched.
+    expect(prisma.__fixtures.payments.find((p) => p.orderId === 2)!.status).toBe(PaymentStatus.SUCCEEDED);
+  });
+
+  it("fails safely — a payment is NOT marked CANCELLED when the cancellation rolls back", async () => {
+    const { service, prisma } = await buildOrderedDb();
+    prisma.__fixtures.payments.push({
+      id: 1, orderId: 1, amount: D("180.00"), currency: "INR",
+      status: PaymentStatus.PENDING, provider: "MANUAL",
+      providerPaymentId: null, providerOrderId: null,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    // The conditional order write matches zero rows → whole transaction rolls
+    // back, including step 5's payment housekeeping.
+    (prisma.__tx.order.updateMany as jest.Mock).mockResolvedValueOnce({ count: 0 });
+
+    await expect(service.cancelOrder(staff, 1)).rejects.toBeInstanceOf(ConflictException);
+
+    expect(prisma.__fixtures.payments.find((p) => p.orderId === 1)!.status).toBe(PaymentStatus.PENDING);
+    expect(prisma.__fixtures.orders.find((o) => o.id === 1)!.status).toBe(OrderStatus.PENDING);
   });
 });

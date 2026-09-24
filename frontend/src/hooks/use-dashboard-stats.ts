@@ -19,15 +19,12 @@ export function useMedicineCatalogStats() {
 }
 
 /**
- * INTEGRATION POINT: this workspace never built a real, wired-up Inventory
- * API — only standalone Chunk 2 code (see backend/deliverables/inventory-chunk2)
- * that assumes an InventoryBatch model this environment's database doesn't
- * have. This hook attempts a conventional `GET /inventory?page=1&pageSize=1`
- * call (matching the exact pagination shape the real Medicines endpoint
- * uses), so IF your local backend exposes that same shape, this card will
- * populate with real numbers automatically. If the endpoint doesn't exist
- * or returns something unexpected, `isError` is true and the dashboard
- * shows an honest "not connected" state — it never fabricates a count.
+ * Wired to the real inventory endpoint: GET /inventory/batches?page=1&pageSize=1
+ * (implemented in backend/src/inventory). It reads the paginated `meta.total`.
+ * The optional `lowStockCount` summary field is NOT currently returned by the
+ * backend inventory controller, so the low-stock card silently stays hidden —
+ * it is never fabricated. If the endpoint is unavailable, `isError` is true
+ * and the dashboard shows an honest "not connected" state.
  */
 export function useInventoryStats() {
   return useQuery({

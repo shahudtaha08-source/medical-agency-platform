@@ -10,7 +10,11 @@ import { useOrder } from "@/hooks/use-orders";
 import { orderError } from "@/services/orders.service";
 import { fmtDate, fmtINR, fmtStatus, orderStatusVariant } from "./order-format";
 import { OrderCancelControl } from "./order-cancel-control";
+import { OrderPaymentControl } from "./order-payment-control";
 import { OrderStatusControl } from "./order-status-control";
+import { OrderBillingSnapshotSection } from "./order-billing-snapshot";
+import { OrderInvoiceSection } from "./order-invoice";
+import { OrderCreditNoteSection } from "./order-credit-note";
 
 export function OrderDetail({ basePath }: { basePath: string }) {
   const params = useParams<{ id: string }>();
@@ -92,7 +96,15 @@ export function OrderDetail({ basePath }: { basePath: string }) {
 
       <OrderStatusControl order={order} />
 
+      <OrderPaymentControl order={order} />
+
       <OrderCancelControl order={order} />
+
+      <OrderBillingSnapshotSection orderId={params.id ?? ""} />
+
+      <OrderInvoiceSection orderId={params.id ?? ""} />
+
+      <OrderCreditNoteSection orderId={params.id ?? ""} />
 
       <Card>
         <CardHeader className="pb-2">

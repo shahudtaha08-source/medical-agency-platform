@@ -1,4 +1,5 @@
 import type { OrderStatus } from "@/types/order";
+import type { PaymentStatus } from "@/types/payment";
 
 export const fmtINR = (value: string) =>
   "₹" + Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -55,4 +56,24 @@ export const CANCELLABLE_ORDER_STATUSES: readonly OrderStatus[] = [
 
 export function isCancellableOrderStatus(status: OrderStatus): boolean {
   return CANCELLABLE_ORDER_STATUSES.includes(status);
+}
+
+/* --- Payment presentation (Staff/Admin) --- */
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  PENDING: "Pending",
+  PROCESSING: "Processing",
+  SUCCEEDED: "Succeeded",
+  FAILED: "Failed",
+  CANCELLED: "Cancelled",
+  REFUNDED: "Refunded",
+};
+
+export const fmtPaymentStatus = (status: PaymentStatus) => PAYMENT_STATUS_LABELS[status] ?? status;
+
+export function paymentStatusVariant(status: PaymentStatus): OrderStatusVariant {
+  if (status === "SUCCEEDED") return "success";
+  if (status === "FAILED" || status === "CANCELLED") return "destructive";
+  if (status === "REFUNDED") return "warning";
+  return "secondary";
 }

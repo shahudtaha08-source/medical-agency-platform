@@ -66,10 +66,10 @@ export function CustomerMedicineDetailDrawer({
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">Availability</div>
+                {/* Coarse stock state only — the exact batch quantity is
+                    internal inventory information and is never shown. */}
                 <div className="text-lg font-semibold">
-                  {item.stockStatus === "IN_STOCK"
-                    ? `${item.availableQuantity} unit${item.availableQuantity === 1 ? "" : "s"}`
-                    : "Out of stock"}
+                  {item.stockStatus === "IN_STOCK" ? "In stock" : "Out of stock"}
                 </div>
               </div>
             </div>

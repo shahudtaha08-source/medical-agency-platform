@@ -7,6 +7,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCartStore } from "@/store/cart-store";
 import { createOrder, customerSafeOrderError } from "@/services/orders.service";
+import { BillingProfileNudge } from "@/components/customer-billing-profile/billing-profile-nudge";
 import type { CartItem } from "@/types/cart";
 
 const fmtINR = (value: string) => "₹" + Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -47,6 +48,7 @@ export default function CheckoutPage() {
   return <div className="mx-auto max-w-4xl space-y-6">
     <div><Button asChild variant="ghost" className="mb-2 -ml-3"><Link href="/customer/cart"><ArrowLeft size={16} /> Back to cart</Link></Button><h1 className="text-2xl font-semibold">Checkout</h1><p className="mt-1 text-sm text-muted-foreground">Review your cart before placing the order.</p></div>
     {error && <div role="alert" className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"><AlertTriangle size={16} className="mt-0.5 shrink-0" />{error}</div>}
+    <BillingProfileNudge />
     {items.length === 0 ? <div className="rounded-xl border border-dashed p-12 text-center"><h2 className="font-semibold">Your cart is empty</h2><p className="mt-1 text-sm text-muted-foreground">Add medicines before checking out.</p><Button asChild variant="outline" className="mt-4"><Link href="/customer/medicines">Browse medicines</Link></Button></div> : <div className="grid items-start gap-6 lg:grid-cols-[1fr_280px]"><div className="rounded-xl border bg-card px-4">{items.map((item) => <CheckoutItem key={item.cartItemId} item={item} />)}</div><div className="space-y-4 rounded-xl border bg-card p-4 lg:sticky lg:top-6"><div className="flex justify-between text-sm"><span className="text-muted-foreground">Subtotal</span><span className="font-semibold">{fmtINR(cart!.subtotal)}</span></div>{!canPlaceOrder && <div className="flex gap-2 text-xs text-muted-foreground"><AlertTriangle size={14} className="mt-0.5 shrink-0" />Remove unavailable items or adjust quantities before placing your order.</div>}<div className="flex gap-2 rounded-md bg-muted/60 p-3 text-xs text-muted-foreground"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-primary" />Stock and pricing are validated by the server when the order is created.</div><Button className="w-full" disabled={!canPlaceOrder || placing} onClick={handlePlaceOrder}>{placing ? "Placing order…" : "Place order"}</Button></div></div>}
   </div>;
 }

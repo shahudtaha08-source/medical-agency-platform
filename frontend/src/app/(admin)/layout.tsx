@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Boxes, Pill, Building2, Store, ShoppingCart, PanelLeftClose, PanelLeft, ShieldCheck, FileUp } from "lucide-react";
+import { LayoutDashboard, Boxes, Pill, Building2, Store, ShoppingCart, PanelLeftClose, PanelLeft, ShieldCheck, FileUp, Settings, FileText, ScrollText, Wallet } from "lucide-react";
 import { useUIStore } from "@/store/ui-store";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
@@ -17,6 +17,10 @@ const NAV_ITEMS = [
   { href: "/admin/shop-catalog", label: "Shop Catalog", icon: Store },
   { href: "/admin/catalog-import", label: "Catalog Import", icon: FileUp },
   { href: "/admin/suppliers", label: "Suppliers", icon: Building2 },
+  { href: "/admin/invoices", label: "Invoices", icon: FileText },
+  { href: "/admin/credit-notes", label: "Credit Notes", icon: ScrollText },
+  { href: "/admin/payments", label: "Payments", icon: Wallet },
+  { href: "/admin/settings/business-profile", label: "Business Profile", icon: Settings },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

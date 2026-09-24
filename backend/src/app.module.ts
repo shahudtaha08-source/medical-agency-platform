@@ -11,6 +11,12 @@ import { ShopCatalogModule } from "./shop-catalog/shop-catalog.module";
 import { CatalogImportModule } from "./catalog-import/catalog-import.module";
 import { CartModule } from "./cart/cart.module";
 import { OrdersModule } from "./orders/orders.module";
+import { PaymentsModule } from "./payments/payments.module";
+import { BusinessProfileModule } from "./business-profile/business-profile.module";
+import { CustomerBillingProfileModule } from "./customer-billing-profile/customer-billing-profile.module";
+import { OrderBillingSnapshotModule } from "./order-billing-snapshot/order-billing-snapshot.module";
+import { InvoicesModule } from "./invoices/invoices.module";
+import { CreditNotesModule } from "./credit-notes/credit-notes.module";
 import configuration from "./config/configuration";
 
 @Module({
@@ -28,8 +34,13 @@ import configuration from "./config/configuration";
     CatalogImportModule,
     CartModule,
     OrdersModule,
-    // Remaining business modules (payments, ...) are
-    // registered here as each is implemented.
+    PaymentsModule,
+    BusinessProfileModule,
+    CustomerBillingProfileModule,
+    OrderBillingSnapshotModule,
+    InvoicesModule,
+    CreditNotesModule,
+    // Remaining business modules are registered here as each is implemented.
   ],
   controllers: [AppController],
   providers: [AppService],

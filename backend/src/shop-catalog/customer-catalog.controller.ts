@@ -41,12 +41,11 @@ export class CustomerCatalogController {
    *
    * Response is the customer-safe projection only:
    *   shop entry id, master medicine id, name, manufacturer name, pack size,
-   *   sellingPrice, discountPercent, computed finalPrice, stockStatus,
-   *   availableQuantity.
+   *   sellingPrice, discountPercent, computed finalPrice, stockStatus.
    *
    * NOT included (enforced in the service query, not just omitted here):
    *   Medicine.mrp, purchase prices, supplier info, raw InventoryBatch rows,
-   *   StockMovement data, or any user/auth data.
+   *   exact stock quantities, StockMovement data, or any user/auth data.
    */
   @Get()
   @ApiOperation({

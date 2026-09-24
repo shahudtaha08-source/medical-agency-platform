@@ -4,6 +4,7 @@ import { User, Mail, Phone, Shield } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useAuthStore } from "@/store/auth-store";
+import { CustomerBillingProfileSettings } from "@/components/customer-billing-profile/customer-billing-profile-settings";
 
 export default function CustomerProfilePage() {
   const { user } = useAuthStore();
@@ -69,6 +70,10 @@ export default function CustomerProfilePage() {
           </div>
         </CardContent>
       </Card>
+
+      <div className="border-t pt-6">
+        <CustomerBillingProfileSettings />
+      </div>
     </div>
   );
 }
