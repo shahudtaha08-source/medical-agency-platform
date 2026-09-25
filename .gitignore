@@ -36,3 +36,7 @@ docker-compose.override.yml
 # misc
 coverage/
 *.tsbuildinfo
+
+# Local database backups / snapshots
+backend/*.sql
+backend/*.sql.bak
