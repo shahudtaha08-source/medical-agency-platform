@@ -775,6 +775,32 @@ describe("OrdersService — status workflow (unit, in-memory)", () => {
     expect(updated.status).toBe(OrderStatus.COMPLETED);
   });
 
+  it("COMPLETED is a fulfilment transition — a PENDING MANUAL payment is neither gated nor mutated", async () => {
+    // F3 regression: order fulfilment and the payment lifecycle are decoupled
+    // by design. COMPLETED means the fulfilment pipeline reached its terminal
+    // state; it does NOT consult the payment row, and it never flips the
+    // payment (contrast with cancellation, which actively CANCELLs a
+    // PENDING/PROCESSING intent). Only the status column of the orders table
+    // is written.
+    const { service, prisma } = buildStatusDb(OrderStatus.READY);
+    const payment = {
+      id: 99, orderId: 11, amount: D("180.00"), currency: "INR",
+      status: PaymentStatus.PENDING, provider: "MANUAL",
+      providerPaymentId: null, providerOrderId: null,
+      createdAt: new Date("2026-09-01T10:00:00Z"),
+      updatedAt: new Date("2026-09-01T10:00:00Z"),
+    };
+    prisma.__fixtures.payments.push(payment);
+
+    const updated = await service.updateStatus(11, OrderStatus.COMPLETED);
+
+    expect(updated.status).toBe(OrderStatus.COMPLETED);
+    // The payment row is completely untouched — bit-for-bit identical.
+    expect(prisma.__fixtures.payments.find((p) => p.orderId === 11)).toEqual(payment);
+    // No payment write occurred during the transition.
+    expect(prisma.__tx.payment.updateMany).not.toHaveBeenCalled();
+  });
+
   it("READY → CANCELLED via the status endpoint is rejected (409) — order, inventory, movements untouched", async () => {
     const { service, prisma } = buildStatusDb(OrderStatus.READY);
     await expect(service.updateStatus(11, OrderStatus.CANCELLED)).rejects.toBeInstanceOf(ConflictException);
