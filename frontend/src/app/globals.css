@@ -2,46 +2,77 @@
 @tailwind components;
 @tailwind utilities;
 
+/**
+ * Design tokens — Shree Mayur Medical.
+ *
+ * Values are the HSL equivalents of the storefront palette defined in
+ * `storefront.css` (`.smr` block), so the ERP portals and the public brand
+ * site share one visual identity:
+ *
+ *   forest-900  #081D15   forest-700  #0F4C3A   mint accent #2FA66E
+ *   forest-800  #0C2A1F   forest-600  #17694F   cream       #F6F8F6
+ *   cream-alt   #EEF3EE   ink         #0E1A16   on-dark     #EAF3EC
+ */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
+    /* Warm off-white page / card surfaces */
+    --background: 120 13% 97%; /* #F6F8F6 */
+    --foreground: 160 30% 8%; /* #0E1A16 */
+
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --primary: 226 71% 52%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 210 40% 96%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 72% 51%;
+    --card-foreground: 160 30% 8%;
+
+    /* Deep forest green — the brand primary */
+    --primary: 162 67% 18%; /* #0F4C3A */
+    --primary-foreground: 133 27% 94%; /* #EAF3EC */
+
+    --secondary: 120 17% 94%; /* #EEF3EE */
+    --secondary-foreground: 160 30% 8%;
+
+    --muted: 120 17% 94%;
+    --muted-foreground: 140 7% 40%; /* #5F6E64 */
+
+    /* Mint / light green accent */
+    --accent: 150 42% 93%;
+    --accent-foreground: 162 67% 18%;
+
+    --destructive: 0 72% 48%;
     --destructive-foreground: 0 0% 100%;
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 226 71% 52%;
-    --radius: 0.5rem;
+
+    /* Hairline borders derived from the storefront's rgba(14,26,22,.10/.16) */
+    --border: 140 5% 88%; /* #DFE2E0 */
+    --input: 140 3% 83%; /* #D1D4D2 */
+    --ring: 152 56% 42%; /* #2FA66E */
+
+    /* Rounded controls and cards */
+    --radius: 0.75rem;
   }
 
   .dark {
-    --background: 222 47% 6%;
-    --foreground: 210 40% 98%;
-    --card: 222 47% 8%;
-    --card-foreground: 210 40% 98%;
-    --primary: 226 71% 58%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 217 33% 17%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 63% 31%;
+    --background: 157 57% 7%; /* #081D15 */
+    --foreground: 133 27% 94%; /* #EAF3EC */
+
+    --card: 158 56% 11%; /* #0C2A1F */
+    --card-foreground: 133 27% 94%;
+
+    --primary: 152 56% 45%; /* #2FA66E */
+    --primary-foreground: 158 56% 9%;
+
+    --secondary: 160 22% 17%;
+    --secondary-foreground: 133 27% 94%;
+
+    --muted: 160 22% 15%;
+    --muted-foreground: 145 10% 65%;
+
+    --accent: 160 22% 17%;
+    --accent-foreground: 152 56% 60%;
+
+    --destructive: 0 63% 40%;
     --destructive-foreground: 0 0% 100%;
-    --border: 217 33% 17%;
-    --input: 217 33% 17%;
-    --ring: 226 71% 58%;
+
+    --border: 160 20% 18%;
+    --input: 160 20% 18%;
+    --ring: 152 56% 45%;
   }
 
   * {

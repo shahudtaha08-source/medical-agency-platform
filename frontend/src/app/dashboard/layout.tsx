@@ -34,7 +34,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
           {!sidebarCollapsed && (
             <div className="min-w-0">
-              <div className="font-display font-semibold text-sm leading-tight truncate">Medical Agency</div>
+              <div className="font-display font-semibold text-sm leading-tight truncate">Shree Mayur Medical</div>
               <div className="text-[11px] text-muted-foreground truncate">Distribution Platform</div>
             </div>
           )}

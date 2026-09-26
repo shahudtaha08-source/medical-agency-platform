@@ -172,7 +172,7 @@ export function PaymentCheckout({
         key: checkout.keyId,
         amount: checkout.amountPaise,
         currency: checkout.currency,
-        name: "Medical Agency",
+        name: "Shree Mayur Medical",
         description: `Order #${orderId}`,
         order_id: checkout.orderId,
         prefill: {

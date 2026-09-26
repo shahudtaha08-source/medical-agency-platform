@@ -15,8 +15,8 @@ export default function AdminDashboardPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-violet-100 dark:bg-violet-950 flex items-center justify-center">
-          <ShieldCheck size={20} className="text-violet-600" />
+        <div className="w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center">
+          <ShieldCheck size={20} />
         </div>
         <div>
           <h1 className="font-display text-2xl font-semibold">
@@ -78,8 +78,8 @@ export default function AdminDashboardPage() {
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardDescription>Inventory Batches</CardDescription>
-              <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950 flex items-center justify-center">
-                <Boxes size={16} className="text-blue-600" />
+              <div className="w-8 h-8 rounded-lg bg-accent text-accent-foreground flex items-center justify-center">
+                <Boxes size={16} />
               </div>
             </div>
             {inventoryLoading ? (
@@ -99,16 +99,16 @@ export default function AdminDashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-violet-200 dark:border-violet-900">
+        <Card className="border-primary/20">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardDescription>Your Role</CardDescription>
-              <div className="w-8 h-8 rounded-lg bg-violet-100 dark:bg-violet-950 flex items-center justify-center">
-                <ShieldCheck size={16} className="text-violet-600" />
+              <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                <ShieldCheck size={16} />
               </div>
             </div>
             <CardTitle className="text-base font-medium">
-              <Badge className="bg-violet-600 text-white hover:bg-violet-600">Administrator</Badge>
+              <Badge className="bg-primary text-primary-foreground hover:bg-primary">Administrator</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent>

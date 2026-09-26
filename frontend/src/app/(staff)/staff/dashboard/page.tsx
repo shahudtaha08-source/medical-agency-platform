@@ -52,8 +52,8 @@ export default function StaffDashboardPage() {
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardDescription>Inventory Batches</CardDescription>
-              <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950 flex items-center justify-center">
-                <Boxes size={16} className="text-blue-600" />
+              <div className="w-8 h-8 rounded-lg bg-accent text-accent-foreground flex items-center justify-center">
+                <Boxes size={16} />
               </div>
             </div>
             {inventoryLoading ? (

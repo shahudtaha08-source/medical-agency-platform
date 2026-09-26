@@ -13,9 +13,16 @@ const config: Config = {
       screens: { "2xl": "1400px" },
     },
     extend: {
+      /**
+       * Shree Mayur Medical brand typography.
+       * `sans`   → Plus Jakarta Sans (UI / body)
+       * `display`→ Manrope (headings, numerals, brand wordmark)
+       * Both are the same next/font families the storefront uses, so the ERP
+       * portals and the public site share one typographic identity.
+       */
       fontFamily: {
-        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
-        display: ["var(--font-display)", "var(--font-sans)", "system-ui", "sans-serif"],
+        sans: ["var(--font-smm-body)", "system-ui", "sans-serif"],
+        display: ["var(--font-smm-display)", "var(--font-smm-body)", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "monospace"],
       },
       colors: {

@@ -37,7 +37,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
           </div>
           {!sidebarCollapsed && (
             <div className="min-w-0">
-              <div className="font-display font-semibold text-sm leading-tight truncate">Medical Agency</div>
+              <div className="font-display font-semibold text-sm leading-tight truncate">Shree Mayur Medical</div>
               <div className="text-[11px] text-emerald-600 dark:text-emerald-400 truncate font-medium">Customer Portal</div>
             </div>
           )}

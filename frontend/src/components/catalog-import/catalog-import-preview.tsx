@@ -625,10 +625,10 @@ export function CatalogImportPreview() {
 
       {/* Preview-only notice */}
       {!confirmResult && (
-        <Card className="border-blue-500/30 bg-blue-500/5">
+        <Card className="border-primary/20 bg-primary/5">
           <CardContent className="flex items-start gap-2 py-3">
-            <Info size={16} className="shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
-            <p className="text-sm text-blue-700 dark:text-blue-300">
+            <Info size={16} className="shrink-0 mt-0.5 text-primary" />
+            <p className="text-sm text-primary">
               <strong>Preview only</strong> — no changes have been made yet. Nothing is imported
               until you confirm the reviewed rows below.
             </p>

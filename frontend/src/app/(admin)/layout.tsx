@@ -37,13 +37,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         )}
       >
         <div className="h-16 flex items-center gap-2.5 px-4 border-b">
-          <div className="w-8 h-8 rounded-lg bg-violet-600 flex items-center justify-center shrink-0">
-            <ShieldCheck size={16} className="text-white" />
+          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
+            <ShieldCheck size={16} className="text-primary-foreground" />
           </div>
           {!sidebarCollapsed && (
             <div className="min-w-0">
-              <div className="font-display font-semibold text-sm leading-tight truncate">Medical Agency</div>
-              <div className="text-[11px] text-violet-600 dark:text-violet-400 truncate font-medium">Admin Portal</div>
+              <div className="font-display font-semibold text-sm leading-tight truncate">Shree Mayur Medical</div>
+              <div className="text-[11px] text-emerald-600 dark:text-emerald-400 truncate font-medium">Admin Portal</div>
             </div>
           )}
         </div>
@@ -58,7 +58,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 className={cn(
                   "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                   isActive
-                    ? "bg-violet-600 text-white"
+                    ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
                 )}
               >
