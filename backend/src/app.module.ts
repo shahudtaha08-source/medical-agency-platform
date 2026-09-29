@@ -9,6 +9,8 @@ import { InventoryModule } from "./inventory/inventory.module";
 import { SuppliersModule } from "./suppliers/suppliers.module";
 import { ShopCatalogModule } from "./shop-catalog/shop-catalog.module";
 import { CatalogImportModule } from "./catalog-import/catalog-import.module";
+import { StockReceiptsModule } from "./stock-receipts/stock-receipts.module";
+import { TraceabilityModule } from "./inventory/traceability/traceability.module";
 import { CartModule } from "./cart/cart.module";
 import { OrdersModule } from "./orders/orders.module";
 import { PaymentsModule } from "./payments/payments.module";
@@ -32,6 +34,8 @@ import configuration from "./config/configuration";
     SuppliersModule,
     ShopCatalogModule,
     CatalogImportModule,
+    StockReceiptsModule,
+    TraceabilityModule,
     CartModule,
     OrdersModule,
     PaymentsModule,

@@ -1,0 +1,480 @@
+﻿node.exe : ts-jest[ts-jest-transformer] (WARN) Define `ts-jest` config under `globals` is deprecated. Please do
+At line:1 char:1
++ & "D:\Program Files\nodejs/node.exe" "D:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ts-jest[ts-jest...ated. Please do:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+transform: {
+    <transform_regex>: ['ts-jest', { /* ts-jest config goes here in Jest */ }],
+},
+See more at https://kulshekhar.github.io/ts-jest/docs/getting-started/presets#advanced
+ts-jest[ts-jest-transformer] (WARN) Define `ts-jest` config under `globals` is deprecated. Please do
+transform: {
+    <transform_regex>: ['ts-jest', { /* ts-jest config goes here in Jest */ }],
+},
+See more at https://kulshekhar.github.io/ts-jest/docs/getting-started/presets#advanced
+ts-jest[config] (WARN) 
+    The "ts-jest" config option "isolatedModules" is deprecated and will be removed in v30.0.0. Please use 
+"isolatedModules: true" in D:/Projects/medical-agency-platform/medical-agency-platform/backend/tsconfig.json instead, 
+see https://www.typescriptlang.org/tsconfig/#isolatedModules
+  
+ts-jest[config] (WARN) 
+    The "ts-jest" config option "isolatedModules" is deprecated and will be removed in v30.0.0. Please use 
+"isolatedModules: true" in D:/Projects/medical-agency-platform/medical-agency-platform/backend/tsconfig.json instead, 
+see https://www.typescriptlang.org/tsconfig/#isolatedModules
+  
+FAIL src/inventory/traceability/__tests__/traceability-rules.spec.ts
+  ΓùÅ reconcile ΓÇ║ matches the specified example: 12 received, 3 free, 5 sold, 10 remaining
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 0
+    Received: 3
+
+    [0m [90m 89 |[39m     expect(result[33m.[39msold)[33m.[39mtoBe([35m5[39m)[33m;[39m
+     [90m 90 |[39m     expect(result[33m.[39mremaining)[33m.[39mtoBe([35m10[39m)[33m;[39m
+    [31m[1m>[22m[39m[90m 91 |[39m     expect(result[33m.[39mledgerDrift)[33m.[39mtoBe([35m0[39m)[33m;[39m
+     [90m    |[39m                                [31m[1m^[22m[39m
+     [90m 92 |[39m   })[33m;[39m
+     [90m 93 |[39m
+     [90m 94 |[39m   it([32m"never double counts free goods on top of what was received"[39m[33m,[39m () 
+[33m=>[39m {[0m
+
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability-rules.spec.ts:91:32)
+
+  ΓùÅ reconcile ΓÇ║ never double counts free goods on top of what was received
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 0
+    Received: 3
+
+    [0m [90m 104 |[39m     expect(asIfAdditive[33m.[39mreceived)[33m.[39mtoBe([35m15[39m)[33m;[39m
+     [90m 105 |[39m     [90m// The ledger proves only one of them balances.[39m
+    [31m[1m>[22m[39m[90m 106 |[39m     
+expect(withFree[33m.[39mledgerDrift)[33m.[39mtoBe([35m0[39m)[33m;[39m
+     [90m     |[39m                                  [31m[1m^[22m[39m
+     [90m 107 |[39m     
+expect(asIfAdditive[33m.[39mledgerDrift)[33m.[39mnot[33m.[39mtoBe([35m0[39m)[33m;[39m
+     [90m 108 |[39m   })[33m;[39m
+     [90m 109 |[39m[0m
+
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability-rules.spec.ts:106:34)
+
+FAIL src/inventory/traceability/__tests__/traceability.controller.spec.ts (51.871 s)
+  ΓùÅ traceability API authorization ΓÇ║ ADMIN ΓÇ║ reaches the service on every route
+
+    expect(jest.fn()).toHaveBeenCalledTimes(expected)
+
+    Expected number of calls: 1
+    Received number of calls: 0
+
+    [0m [90m 118 |[39m
+     [90m 119 |[39m     it([32m"reaches the service on every route"[39m[33m,[39m [36masync[39m () [33m=>[39m 
+{
+    [31m[1m>[22m[39m[90m 120 |[39m       
+expect(service[33m.[39mfindAll)[33m.[39mtoHaveBeenCalledTimes([35m1[39m)[33m;[39m
+     [90m     |[39m                               [31m[1m^[22m[39m
+     [90m 121 |[39m       expect(service[33m.[39mfindOne)[33m.[39mtoHaveBeenCalledTimes([35m1[39m)[33m;[39m
+     [90m 122 |[39m       
+expect(service[33m.[39mfindMovements)[33m.[39mtoHaveBeenCalledTimes([35m1[39m)[33m;[39m
+     [90m 123 |[39m       
+expect(service[33m.[39mfindSupplierReceipts)[33m.[39mtoHaveBeenCalledTimes([35m1[39m)[33m;[39m[0m
+
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability.controller.spec.ts:120:31)
+
+  ΓùÅ traceability API authorization ΓÇ║ STAFF ΓÇ║ is denied /inventory/traceability with 403
+
+    ForbiddenException: You do not have permission to access this resource
+
+    [0m [90m 33 |[39m       [90m// Deliberately generic message ΓÇö never reveals which roles a route[39m
+     [90m 34 |[39m       [90m// requires, or confirms/denies whether the resource itself exists.[39m
+    [31m[1m>[22m[39m[90m 35 |[39m       [36mthrow[39m [36mnew[39m [33mForbiddenException[39m([32m"You do 
+not have permission to access this resource"[39m)[33m;[39m
+     [90m    |[39m             [31m[1m^[22m[39m
+     [90m 36 |[39m     }
+     [90m 37 |[39m
+     [90m 38 |[39m     [36mreturn[39m [36mtrue[39m[33m;[39m[0m
+
+      at RolesGuard.canActivate (src/common/guards/roles.guard.ts:35:13)
+      at GuardsConsumer.tryActivate (node_modules/@nestjs/core/guards/guards-consumer.js:15:34)
+      at canActivateFn (node_modules/@nestjs/core/router/router-execution-context.js:135:33)
+      at node_modules/@nestjs/core/router/router-execution-context.js:42:31
+      at node_modules/@nestjs/core/router/router-proxy.js:9:17
+
+  ΓùÅ traceability API authorization ΓÇ║ STAFF ΓÇ║ is denied /inventory/traceability with 403
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See 
+https://jestjs.io/docs/api#testname-fn-timeout."
+
+    [0m [90m 126 |[39m
+     [90m 127 |[39m   describe([32m"STAFF"[39m[33m,[39m () [33m=>[39m {
+    [31m[1m>[22m[39m[90m 128 |[39m     it[33m.[39meach([33mROUTES[39m)([32m"is denied %s with 
+403"[39m[33m,[39m [36masync[39m (url) [33m=>[39m {
+     [90m     |[39m                    [31m[1m^[22m[39m
+     [90m 129 |[39m       [36mawait[39m 
+request(staffApp[33m.[39mgetHttpServer())[33m.[39m[36mget[39m(url)[33m.[39mexpect([35m403[39m)[33m;[39m
+     [90m 130 |[39m     })[33m;[39m
+     [90m 131 |[39m   })[33m;[39m[0m
+
+      at node_modules/jest-each/build/bind.js:47:15
+          at Array.forEach (<anonymous>)
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:128:20
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:127:3
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability.controller.spec.ts:37:1)
+
+  ΓùÅ traceability API authorization ΓÇ║ STAFF ΓÇ║ is denied /inventory/traceability/1 with 403
+
+    ForbiddenException: You do not have permission to access this resource
+
+    [0m [90m 33 |[39m       [90m// Deliberately generic message ΓÇö never reveals which roles a route[39m
+     [90m 34 |[39m       [90m// requires, or confirms/denies whether the resource itself exists.[39m
+    [31m[1m>[22m[39m[90m 35 |[39m       [36mthrow[39m [36mnew[39m [33mForbiddenException[39m([32m"You do 
+not have permission to access this resource"[39m)[33m;[39m
+     [90m    |[39m             [31m[1m^[22m[39m
+     [90m 36 |[39m     }
+     [90m 37 |[39m
+     [90m 38 |[39m     [36mreturn[39m [36mtrue[39m[33m;[39m[0m
+
+      at RolesGuard.canActivate (src/common/guards/roles.guard.ts:35:13)
+      at GuardsConsumer.tryActivate (node_modules/@nestjs/core/guards/guards-consumer.js:15:34)
+      at canActivateFn (node_modules/@nestjs/core/router/router-execution-context.js:135:33)
+      at node_modules/@nestjs/core/router/router-execution-context.js:42:31
+      at node_modules/@nestjs/core/router/router-proxy.js:9:17
+
+  ΓùÅ traceability API authorization ΓÇ║ STAFF ΓÇ║ is denied /inventory/traceability/1 with 403
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See 
+https://jestjs.io/docs/api#testname-fn-timeout."
+
+    [0m [90m 126 |[39m
+     [90m 127 |[39m   describe([32m"STAFF"[39m[33m,[39m () [33m=>[39m {
+    [31m[1m>[22m[39m[90m 128 |[39m     it[33m.[39meach([33mROUTES[39m)([32m"is denied %s with 
+403"[39m[33m,[39m [36masync[39m (url) [33m=>[39m {
+     [90m     |[39m                    [31m[1m^[22m[39m
+     [90m 129 |[39m       [36mawait[39m 
+request(staffApp[33m.[39mgetHttpServer())[33m.[39m[36mget[39m(url)[33m.[39mexpect([35m403[39m)[33m;[39m
+     [90m 130 |[39m     })[33m;[39m
+     [90m 131 |[39m   })[33m;[39m[0m
+
+      at node_modules/jest-each/build/bind.js:47:15
+          at Array.forEach (<anonymous>)
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:128:20
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:127:3
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability.controller.spec.ts:37:1)
+
+  ΓùÅ traceability API authorization ΓÇ║ STAFF ΓÇ║ is denied /inventory/traceability/1/movements with 403
+
+    ForbiddenException: You do not have permission to access this resource
+
+    [0m [90m 33 |[39m       [90m// Deliberately generic message ΓÇö never reveals which roles a route[39m
+     [90m 34 |[39m       [90m// requires, or confirms/denies whether the resource itself exists.[39m
+    [31m[1m>[22m[39m[90m 35 |[39m       [36mthrow[39m [36mnew[39m [33mForbiddenException[39m([32m"You do 
+not have permission to access this resource"[39m)[33m;[39m
+     [90m    |[39m             [31m[1m^[22m[39m
+     [90m 36 |[39m     }
+     [90m 37 |[39m
+     [90m 38 |[39m     [36mreturn[39m [36mtrue[39m[33m;[39m[0m
+
+      at RolesGuard.canActivate (src/common/guards/roles.guard.ts:35:13)
+      at GuardsConsumer.tryActivate (node_modules/@nestjs/core/guards/guards-consumer.js:15:34)
+      at canActivateFn (node_modules/@nestjs/core/router/router-execution-context.js:135:33)
+      at node_modules/@nestjs/core/router/router-execution-context.js:42:31
+      at node_modules/@nestjs/core/router/router-proxy.js:9:17
+
+  ΓùÅ traceability API authorization ΓÇ║ STAFF ΓÇ║ is denied /inventory/traceability/1/movements with 403
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See 
+https://jestjs.io/docs/api#testname-fn-timeout."
+
+    [0m [90m 126 |[39m
+     [90m 127 |[39m   describe([32m"STAFF"[39m[33m,[39m () [33m=>[39m {
+    [31m[1m>[22m[39m[90m 128 |[39m     it[33m.[39meach([33mROUTES[39m)([32m"is denied %s with 
+403"[39m[33m,[39m [36masync[39m (url) [33m=>[39m {
+     [90m     |[39m                    [31m[1m^[22m[39m
+     [90m 129 |[39m       [36mawait[39m 
+request(staffApp[33m.[39mgetHttpServer())[33m.[39m[36mget[39m(url)[33m.[39mexpect([35m403[39m)[33m;[39m
+     [90m 130 |[39m     })[33m;[39m
+     [90m 131 |[39m   })[33m;[39m[0m
+
+      at node_modules/jest-each/build/bind.js:47:15
+          at Array.forEach (<anonymous>)
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:128:20
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:127:3
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability.controller.spec.ts:37:1)
+
+  ΓùÅ traceability API authorization ΓÇ║ STAFF ΓÇ║ is denied /suppliers/1/receipts with 403
+
+    ForbiddenException: You do not have permission to access this resource
+
+    [0m [90m 33 |[39m       [90m// Deliberately generic message ΓÇö never reveals which roles a route[39m
+     [90m 34 |[39m       [90m// requires, or confirms/denies whether the resource itself exists.[39m
+    [31m[1m>[22m[39m[90m 35 |[39m       [36mthrow[39m [36mnew[39m [33mForbiddenException[39m([32m"You do 
+not have permission to access this resource"[39m)[33m;[39m
+     [90m    |[39m             [31m[1m^[22m[39m
+     [90m 36 |[39m     }
+     [90m 37 |[39m
+     [90m 38 |[39m     [36mreturn[39m [36mtrue[39m[33m;[39m[0m
+
+      at RolesGuard.canActivate (src/common/guards/roles.guard.ts:35:13)
+      at GuardsConsumer.tryActivate (node_modules/@nestjs/core/guards/guards-consumer.js:15:34)
+      at canActivateFn (node_modules/@nestjs/core/router/router-execution-context.js:135:33)
+      at node_modules/@nestjs/core/router/router-execution-context.js:42:31
+      at node_modules/@nestjs/core/router/router-proxy.js:9:17
+
+  ΓùÅ traceability API authorization ΓÇ║ STAFF ΓÇ║ is denied /suppliers/1/receipts with 403
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See 
+https://jestjs.io/docs/api#testname-fn-timeout."
+
+    [0m [90m 126 |[39m
+     [90m 127 |[39m   describe([32m"STAFF"[39m[33m,[39m () [33m=>[39m {
+    [31m[1m>[22m[39m[90m 128 |[39m     it[33m.[39meach([33mROUTES[39m)([32m"is denied %s with 
+403"[39m[33m,[39m [36masync[39m (url) [33m=>[39m {
+     [90m     |[39m                    [31m[1m^[22m[39m
+     [90m 129 |[39m       [36mawait[39m 
+request(staffApp[33m.[39mgetHttpServer())[33m.[39m[36mget[39m(url)[33m.[39mexpect([35m403[39m)[33m;[39m
+     [90m 130 |[39m     })[33m;[39m
+     [90m 131 |[39m   })[33m;[39m[0m
+
+      at node_modules/jest-each/build/bind.js:47:15
+          at Array.forEach (<anonymous>)
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:128:20
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:127:3
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability.controller.spec.ts:37:1)
+
+  ΓùÅ traceability API authorization ΓÇ║ CUSTOMER ΓÇ║ is denied /inventory/traceability with 403
+
+    ForbiddenException: You do not have permission to access this resource
+
+    [0m [90m 33 |[39m       [90m// Deliberately generic message ΓÇö never reveals which roles a route[39m
+     [90m 34 |[39m       [90m// requires, or confirms/denies whether the resource itself exists.[39m
+    [31m[1m>[22m[39m[90m 35 |[39m       [36mthrow[39m [36mnew[39m [33mForbiddenException[39m([32m"You do 
+not have permission to access this resource"[39m)[33m;[39m
+     [90m    |[39m             [31m[1m^[22m[39m
+     [90m 36 |[39m     }
+     [90m 37 |[39m
+     [90m 38 |[39m     [36mreturn[39m [36mtrue[39m[33m;[39m[0m
+
+      at RolesGuard.canActivate (src/common/guards/roles.guard.ts:35:13)
+      at GuardsConsumer.tryActivate (node_modules/@nestjs/core/guards/guards-consumer.js:15:34)
+      at canActivateFn (node_modules/@nestjs/core/router/router-execution-context.js:135:33)
+      at node_modules/@nestjs/core/router/router-execution-context.js:42:31
+      at node_modules/@nestjs/core/router/router-proxy.js:9:17
+
+  ΓùÅ traceability API authorization ΓÇ║ CUSTOMER ΓÇ║ is denied /inventory/traceability with 403
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See 
+https://jestjs.io/docs/api#testname-fn-timeout."
+
+    [0m [90m 132 |[39m
+     [90m 133 |[39m   describe([32m"CUSTOMER"[39m[33m,[39m () [33m=>[39m {
+    [31m[1m>[22m[39m[90m 134 |[39m     it[33m.[39meach([33mROUTES[39m)([32m"is denied %s with 
+403"[39m[33m,[39m [36masync[39m (url) [33m=>[39m {
+     [90m     |[39m                    [31m[1m^[22m[39m
+     [90m 135 |[39m       [36mawait[39m 
+request(customerApp[33m.[39mgetHttpServer())[33m.[39m[36mget[39m(url)[33m.[39mexpect([35m403[39m)[33m;[39m
+     [90m 136 |[39m     })[33m;[39m
+     [90m 137 |[39m   })[33m;[39m[0m
+
+      at node_modules/jest-each/build/bind.js:47:15
+          at Array.forEach (<anonymous>)
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:134:20
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:133:3
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability.controller.spec.ts:37:1)
+
+  ΓùÅ traceability API authorization ΓÇ║ CUSTOMER ΓÇ║ is denied /inventory/traceability/1 with 403
+
+    ForbiddenException: You do not have permission to access this resource
+
+    [0m [90m 33 |[39m       [90m// Deliberately generic message ΓÇö never reveals which roles a route[39m
+     [90m 34 |[39m       [90m// requires, or confirms/denies whether the resource itself exists.[39m
+    [31m[1m>[22m[39m[90m 35 |[39m       [36mthrow[39m [36mnew[39m [33mForbiddenException[39m([32m"You do 
+not have permission to access this resource"[39m)[33m;[39m
+     [90m    |[39m             [31m[1m^[22m[39m
+     [90m 36 |[39m     }
+     [90m 37 |[39m
+     [90m 38 |[39m     [36mreturn[39m [36mtrue[39m[33m;[39m[0m
+
+      at RolesGuard.canActivate (src/common/guards/roles.guard.ts:35:13)
+      at GuardsConsumer.tryActivate (node_modules/@nestjs/core/guards/guards-consumer.js:15:34)
+      at canActivateFn (node_modules/@nestjs/core/router/router-execution-context.js:135:33)
+      at node_modules/@nestjs/core/router/router-execution-context.js:42:31
+      at node_modules/@nestjs/core/router/router-proxy.js:9:17
+
+  ΓùÅ traceability API authorization ΓÇ║ CUSTOMER ΓÇ║ is denied /inventory/traceability/1 with 403
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See 
+https://jestjs.io/docs/api#testname-fn-timeout."
+
+    [0m [90m 132 |[39m
+     [90m 133 |[39m   describe([32m"CUSTOMER"[39m[33m,[39m () [33m=>[39m {
+    [31m[1m>[22m[39m[90m 134 |[39m     it[33m.[39meach([33mROUTES[39m)([32m"is denied %s with 
+403"[39m[33m,[39m [36masync[39m (url) [33m=>[39m {
+     [90m     |[39m                    [31m[1m^[22m[39m
+     [90m 135 |[39m       [36mawait[39m 
+request(customerApp[33m.[39mgetHttpServer())[33m.[39m[36mget[39m(url)[33m.[39mexpect([35m403[39m)[33m;[39m
+     [90m 136 |[39m     })[33m;[39m
+     [90m 137 |[39m   })[33m;[39m[0m
+
+      at node_modules/jest-each/build/bind.js:47:15
+          at Array.forEach (<anonymous>)
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:134:20
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:133:3
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability.controller.spec.ts:37:1)
+
+  ΓùÅ traceability API authorization ΓÇ║ CUSTOMER ΓÇ║ is denied /inventory/traceability/1/movements with 403
+
+    ForbiddenException: You do not have permission to access this resource
+
+    [0m [90m 33 |[39m       [90m// Deliberately generic message ΓÇö never reveals which roles a route[39m
+     [90m 34 |[39m       [90m// requires, or confirms/denies whether the resource itself exists.[39m
+    [31m[1m>[22m[39m[90m 35 |[39m       [36mthrow[39m [36mnew[39m [33mForbiddenException[39m([32m"You do 
+not have permission to access this resource"[39m)[33m;[39m
+     [90m    |[39m             [31m[1m^[22m[39m
+     [90m 36 |[39m     }
+     [90m 37 |[39m
+     [90m 38 |[39m     [36mreturn[39m [36mtrue[39m[33m;[39m[0m
+
+      at RolesGuard.canActivate (src/common/guards/roles.guard.ts:35:13)
+      at GuardsConsumer.tryActivate (node_modules/@nestjs/core/guards/guards-consumer.js:15:34)
+      at canActivateFn (node_modules/@nestjs/core/router/router-execution-context.js:135:33)
+      at node_modules/@nestjs/core/router/router-execution-context.js:42:31
+      at node_modules/@nestjs/core/router/router-proxy.js:9:17
+
+  ΓùÅ traceability API authorization ΓÇ║ CUSTOMER ΓÇ║ is denied /inventory/traceability/1/movements with 403
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See 
+https://jestjs.io/docs/api#testname-fn-timeout."
+
+    [0m [90m 132 |[39m
+     [90m 133 |[39m   describe([32m"CUSTOMER"[39m[33m,[39m () [33m=>[39m {
+    [31m[1m>[22m[39m[90m 134 |[39m     it[33m.[39meach([33mROUTES[39m)([32m"is denied %s with 
+403"[39m[33m,[39m [36masync[39m (url) [33m=>[39m {
+     [90m     |[39m                    [31m[1m^[22m[39m
+     [90m 135 |[39m       [36mawait[39m 
+request(customerApp[33m.[39mgetHttpServer())[33m.[39m[36mget[39m(url)[33m.[39mexpect([35m403[39m)[33m;[39m
+     [90m 136 |[39m     })[33m;[39m
+     [90m 137 |[39m   })[33m;[39m[0m
+
+      at node_modules/jest-each/build/bind.js:47:15
+          at Array.forEach (<anonymous>)
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:134:20
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:133:3
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability.controller.spec.ts:37:1)
+
+  ΓùÅ traceability API authorization ΓÇ║ CUSTOMER ΓÇ║ is denied /suppliers/1/receipts with 403
+
+    ForbiddenException: You do not have permission to access this resource
+
+    [0m [90m 33 |[39m       [90m// Deliberately generic message ΓÇö never reveals which roles a route[39m
+     [90m 34 |[39m       [90m// requires, or confirms/denies whether the resource itself exists.[39m
+    [31m[1m>[22m[39m[90m 35 |[39m       [36mthrow[39m [36mnew[39m [33mForbiddenException[39m([32m"You do 
+not have permission to access this resource"[39m)[33m;[39m
+     [90m    |[39m             [31m[1m^[22m[39m
+     [90m 36 |[39m     }
+     [90m 37 |[39m
+     [90m 38 |[39m     [36mreturn[39m [36mtrue[39m[33m;[39m[0m
+
+      at RolesGuard.canActivate (src/common/guards/roles.guard.ts:35:13)
+      at GuardsConsumer.tryActivate (node_modules/@nestjs/core/guards/guards-consumer.js:15:34)
+      at canActivateFn (node_modules/@nestjs/core/router/router-execution-context.js:135:33)
+      at node_modules/@nestjs/core/router/router-execution-context.js:42:31
+      at node_modules/@nestjs/core/router/router-proxy.js:9:17
+
+  ΓùÅ traceability API authorization ΓÇ║ CUSTOMER ΓÇ║ is denied /suppliers/1/receipts with 403
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See 
+https://jestjs.io/docs/api#testname-fn-timeout."
+
+    [0m [90m 132 |[39m
+     [90m 133 |[39m   describe([32m"CUSTOMER"[39m[33m,[39m () [33m=>[39m {
+    [31m[1m>[22m[39m[90m 134 |[39m     it[33m.[39meach([33mROUTES[39m)([32m"is denied %s with 
+403"[39m[33m,[39m [36masync[39m (url) [33m=>[39m {
+     [90m     |[39m                    [31m[1m^[22m[39m
+     [90m 135 |[39m       [36mawait[39m 
+request(customerApp[33m.[39mgetHttpServer())[33m.[39m[36mget[39m(url)[33m.[39mexpect([35m403[39m)[33m;[39m
+     [90m 136 |[39m     })[33m;[39m
+     [90m 137 |[39m   })[33m;[39m[0m
+
+      at node_modules/jest-each/build/bind.js:47:15
+          at Array.forEach (<anonymous>)
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:134:20
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:133:3
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability.controller.spec.ts:37:1)
+
+  ΓùÅ traceability API authorization ΓÇ║ never reaches the service for a denied request
+
+    ForbiddenException: You do not have permission to access this resource
+
+    [0m [90m 33 |[39m       [90m// Deliberately generic message ΓÇö never reveals which roles a route[39m
+     [90m 34 |[39m       [90m// requires, or confirms/denies whether the resource itself exists.[39m
+    [31m[1m>[22m[39m[90m 35 |[39m       [36mthrow[39m [36mnew[39m [33mForbiddenException[39m([32m"You do 
+not have permission to access this resource"[39m)[33m;[39m
+     [90m    |[39m             [31m[1m^[22m[39m
+     [90m 36 |[39m     }
+     [90m 37 |[39m
+     [90m 38 |[39m     [36mreturn[39m [36mtrue[39m[33m;[39m[0m
+
+      at RolesGuard.canActivate (src/common/guards/roles.guard.ts:35:13)
+      at GuardsConsumer.tryActivate (node_modules/@nestjs/core/guards/guards-consumer.js:15:34)
+      at canActivateFn (node_modules/@nestjs/core/router/router-execution-context.js:135:33)
+      at node_modules/@nestjs/core/router/router-execution-context.js:42:31
+      at node_modules/@nestjs/core/router/router-proxy.js:9:17
+
+  ΓùÅ traceability API authorization ΓÇ║ never reaches the service for a denied request
+
+    thrown: "Exceeded timeout of 5000 ms for a test.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See 
+https://jestjs.io/docs/api#testname-fn-timeout."
+
+    [0m [90m 143 |[39m   })[33m;[39m
+     [90m 144 |[39m
+    [31m[1m>[22m[39m[90m 145 |[39m   it([32m"never reaches the service for a denied request"[39m[33m,[39m 
+[36masync[39m () [33m=>[39m {
+     [90m     |[39m   [31m[1m^[22m[39m
+     [90m 146 |[39m     [36mawait[39m request(staffApp[33m.[39mgetHttpServer())[33m.[39m[36mget[39m([32m"/in
+ventory/traceability"[39m)[33m.[39mexpect([35m403[39m)[33m;[39m
+     [90m 147 |[39m     [36mawait[39m request(customerApp[33m.[39mgetHttpServer())[33m.[39m[36mget[39m([32m"
+/suppliers/1/receipts"[39m)[33m.[39mexpect([35m403[39m)[33m;[39m
+     [90m 148 |[39m     expect(service[33m.[39mfindAll)[33m.[39mnot[33m.[39mtoHaveBeenCalled()[33m;[39m[0m
+
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:145:3
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability.controller.spec.ts:37:1)
+
+
+  ΓùÅ Test suite failed to run
+
+    thrown: "Exceeded timeout of 5000 ms for a hook.
+    Add a timeout value to this test to increase the timeout, if this is a long-running test. See 
+https://jestjs.io/docs/api#testname-fn-timeout."
+
+    [0m [90m 43 |[39m   })[33m;[39m
+     [90m 44 |[39m
+    [31m[1m>[22m[39m[90m 45 |[39m   afterAll([36masync[39m () [33m=>[39m {
+     [90m    |[39m   [31m[1m^[22m[39m
+     [90m 46 |[39m     [36mawait[39m [33mPromise[39m[33m.[39mall(apps[33m.[39mmap((a) [33m=>[39m 
+a[33m.[39mclose()))[33m;[39m
+     [90m 47 |[39m   })[33m;[39m
+     [90m 48 |[39m[0m
+
+      at src/inventory/traceability/__tests__/traceability.controller.spec.ts:45:3
+      at Object.<anonymous> (src/inventory/traceability/__tests__/traceability.controller.spec.ts:37:1)
+
+A worker process has failed to exit gracefully and has been force exited. This is likely caused by tests leaking due 
+to improper teardown. Try running with --detectOpenHandles to find leaks. Active timers can also cause this, ensure 
+that .unref() was called on them.
+Test Suites: 2 failed, 2 total
+Tests:       12 failed, 25 passed, 37 total
+Snapshots:   0 total
+Time:        53.157 s
+Ran all test suites matching /src\\inventory\\traceability/i.

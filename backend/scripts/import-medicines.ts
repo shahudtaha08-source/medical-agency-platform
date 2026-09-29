@@ -1,6 +1,6 @@
-/**
+﻿/**
  * Streams the A-Z Medicines CSV into the `medicines` table via the
- * project's real Prisma schema (backend/prisma/schema.prisma) — NOT a
+ * project's real Prisma schema (backend/prisma/schema.prisma) â€” NOT a
  * separate/duplicate table.
  *
  * Usage:
@@ -12,19 +12,19 @@
  *
  * - Streaming only: the CSV is read via fs.createReadStream + csv-parse's
  *   streaming parser in both passes below. The full file is never held in
- *   memory — memory (RSS) is logged in the progress line so this is
+ *   memory â€” memory (RSS) is logged in the progress line so this is
  *   verifiable at runtime, not just asserted.
  *
  * - Batching: rows are buffered up to BATCH_SIZE (default 2000, tunable
  *   1000-5000 via --batch-size) then inserted with a single
  *   `prisma.medicine.createMany` call per batch, wrapped in
- *   `prisma.$transaction`. A failed batch rolls back atomically — the
+ *   `prisma.$transaction`. A failed batch rolls back atomically â€” the
  *   insert and its checkpoint update either both commit or neither does.
  *
  * - Resume: progress is checkpointed in the `import_batches` table
  *   (already part of the schema) after every successful batch. Re-running
  *   the same command after a crash/interruption skips everything already
- *   committed and continues from the exact next row — no schema change
+ *   committed and continues from the exact next row â€” no schema change
  *   needed for this since checkpointing is by source CSV row id, not by
  *   inspecting the medicines table.
  *
@@ -32,12 +32,12 @@
  *   (not reused from the CSV `id` column, since Medicine rows can also be
  *   created via the API). Because a resumed run always starts exactly at
  *   the first uncommitted row (see above), a batch is never re-inserted.
- *   A DB-level composite unique constraint was deliberately NOT added —
+ *   A DB-level composite unique constraint was deliberately NOT added â€”
  *   185 real rows in this dataset share identical
  *   (name, manufacturer, pack_size_label) but differ in price, so such a
  *   constraint would silently drop legitimate distinct listings. If this
  *   file has already been imported once, re-running the whole thing
- *   again (with --force) WILL insert a second copy of every row — this
+ *   again (with --force) WILL insert a second copy of every row â€” this
  *   is a known, documented tradeoff, not an oversight.
  */
 
@@ -192,7 +192,7 @@ async function getOrCreateBatch(prisma: PrismaClient, sourceFile: string, force:
 
   const completed = await prisma.importBatch.findFirst({ where: { sourceFile, status: "completed" } });
   if (completed && !force) {
-    logger.info(`${sourceFile} was already imported successfully in batch #${completed.id}. Pass --force to re-import (will duplicate rows — see file header).`);
+    logger.info(`${sourceFile} was already imported successfully in batch #${completed.id}. Pass --force to re-import (will duplicate rows â€” see file header).`);
     process.exit(0);
   }
 
@@ -200,7 +200,7 @@ async function getOrCreateBatch(prisma: PrismaClient, sourceFile: string, force:
 }
 
 async function normalizeManufacturers(prisma: PrismaClient, file: string, logger: RunLogger): Promise<Map<string, number>> {
-  logger.info("Pass 1/2: normalizing manufacturers…");
+  logger.info("Pass 1/2: normalizing manufacturersâ€¦");
   const names = new Set<string>();
 
   await pipeline(
@@ -220,7 +220,7 @@ async function normalizeManufacturers(prisma: PrismaClient, file: string, logger
     const chunk = nameList.slice(i, i + 1000);
     await prisma.manufacturer.createMany({
       data: chunk.map((name) => ({ name })),
-      skipDuplicates: true, // manufacturers.name IS uniquely constrained — safe here
+      skipDuplicates: true, // manufacturers.name IS uniquely constrained â€” safe here
     });
   }
 
@@ -247,12 +247,21 @@ async function main() {
     process.exit(1);
   }
 
-  logger.info(`Source file: ${file}${dryRun ? "  (DRY RUN — no DB writes)" : ""}  batchSize=${batchSize}`);
-  logger.info("Counting rows…");
+  logger.info(`Source file: ${file}${dryRun ? "  (DRY RUN â€” no DB writes)" : ""}  batchSize=${batchSize}`);
+  logger.info("Counting rowsâ€¦");
   const totalRows = await countCsvRows(file);
   logger.info(`  -> ${totalRows.toLocaleString()} rows found.`);
 
-  const prisma = new PrismaClient();
+  let prisma = new PrismaClient();
+
+  const reconnectPrisma = async () => {
+    try {
+      await prisma.$disconnect();
+    } catch {}
+
+    prisma = new PrismaClient();
+    await prisma.$connect();
+  };
   try {
     const batch = dryRun
       ? { id: 0, rowsImported: 0, rowsFailed: 0, lastProcessedId: 0 }
@@ -264,7 +273,7 @@ async function main() {
 
     const manufacturerMap = dryRun ? new Map<string, number>() : await normalizeManufacturers(prisma, file, logger);
 
-    logger.info("Pass 2/2: importing medicines…");
+    logger.info("Pass 2/2: importing medicinesâ€¦");
     const startedAt = Date.now();
     let processed = 0;
     let imported = batch.rowsImported;
@@ -277,6 +286,7 @@ async function main() {
 
     const flushBatch = async () => {
       if (buffer.length === 0) return;
+
       const lastId = buffer[buffer.length - 1].sourceId;
 
       if (dryRun) {
@@ -285,60 +295,150 @@ async function main() {
         return;
       }
 
-      try {
-        await prisma.$transaction(async (tx) => {
-          const data = buffer.map((row) => {
-            const manufacturerId = manufacturerMap.get(row.manufacturerName);
-            if (!manufacturerId) {
-              throw new Error(`Unresolved manufacturer "${row.manufacturerName}" for source id ${row.sourceId}`);
+      let completed = false;
+      let lastError: any = null;
+
+      for (let attempt = 1; attempt <= 5 && !completed; attempt++) {
+        try {
+          await prisma.$transaction(async (tx: PrismaClient) => {
+            const data = buffer.map((row) => {
+              const manufacturerId = manufacturerMap.get(row.manufacturerName);
+
+              if (!manufacturerId) {
+                throw new Error(
+                  `Unresolved manufacturer "${row.manufacturerName}" for source id ${row.sourceId}`
+                );
+              }
+
+              const comp = parseComposition(row.composition1);
+
+              return {
+                name: row.name,
+                manufacturerId,
+                mrp: row.mrp,
+                isDiscontinued: row.isDiscontinued,
+                priceOnRequest: row.priceOnRequest,
+                packForm: row.packForm,
+                packContainer: row.packContainer,
+                packQuantity: row.packQuantity,
+                packUnit: row.packUnit,
+                packSizeRaw: row.packSizeRaw,
+                composition1: row.composition1,
+                composition2: row.composition2,
+                ingredientName: comp.ingredientName,
+                strengthValue: comp.strengthValue,
+                strengthUnit: comp.strengthUnit,
+                compositionParsed: comp.compositionParsed,
+                productFamily: deriveProductFamily(row.name),
+              };
+            });
+
+            await tx.medicine.createMany({ data });
+
+            await tx.importBatch.update({
+              where: { id: batch.id },
+              data: {
+                lastProcessedId: lastId,
+                rowsImported: { increment: buffer.length },
+              },
+            });
+          }, {
+            timeout: 120_000,
+          });
+
+          completed = true;
+          imported += buffer.length;
+
+        } catch (err: any) {
+          lastError = err;
+
+          const message = String(err?.message ?? err);
+
+          const retryable =
+            message.includes("P1017") ||
+            message.includes("P1001") ||
+            message.includes("Server has closed the connection") ||
+            message.includes("Connection") ||
+            message.includes("Transaction already closed");
+
+          if (!retryable || attempt === 5) {
+            break;
+          }
+
+          logger.warn(
+            `Batch ending at sourceId=${lastId}: connection failed on attempt ${attempt}/5. Reconnecting...`
+          );
+
+          await new Promise((resolve) => setTimeout(resolve, 5000));
+
+          try {
+            await reconnectPrisma();
+
+            const current = await prisma.importBatch.findUnique({
+              where: { id: batch.id },
+            });
+
+            if ((current?.lastProcessedId ?? 0) >= lastId) {
+              logger.info(
+                `Batch ending at sourceId=${lastId} was already committed. Checkpoint confirmed; skipping retry.`
+              );
+
+              completed = true;
+              imported += buffer.length;
             }
-            const comp = parseComposition(row.composition1);
-            return {
-              name: row.name,
-              manufacturerId,
-              mrp: row.mrp,
-              isDiscontinued: row.isDiscontinued,
-              priceOnRequest: row.priceOnRequest,
-              packForm: row.packForm,
-              packContainer: row.packContainer,
-              packQuantity: row.packQuantity,
-              packUnit: row.packUnit,
-              packSizeRaw: row.packSizeRaw,
-              composition1: row.composition1,
-              composition2: row.composition2,
-              ingredientName: comp.ingredientName,
-              strengthValue: comp.strengthValue,
-              strengthUnit: comp.strengthUnit,
-              compositionParsed: comp.compositionParsed,
-              productFamily: deriveProductFamily(row.name),
-            };
-          });
+          } catch (checkError: any) {
+            lastError = checkError;
 
-          await tx.medicine.createMany({ data });
-          await tx.importBatch.update({
-            where: { id: batch.id },
-            data: { lastProcessedId: lastId, rowsImported: { increment: buffer.length } },
-          });
-        });
-        imported += buffer.length;
-      } catch (err: any) {
-        failedRows += buffer.length;
-        logger.error(`Batch ending at sourceId=${lastId} FAILED and was rolled back: ${err.message}`);
-
-        const current = await prisma.importBatch.findUnique({ where: { id: batch.id } });
-        const existingLog = Array.isArray(current?.errorLog) ? (current!.errorLog as any[]) : [];
-        await prisma.importBatch.update({
-          where: { id: batch.id },
-          data: {
-            status: "failed",
-            rowsFailed: failedRows,
-            errorLog: [...existingLog, { lastId, message: err.message, at: new Date().toISOString() }],
-          },
-        });
-        throw err; // fail fast — operator inspects logs, then re-runs to resume
-      } finally {
-        buffer = [];
+            logger.warn(
+              `Could not verify checkpoint after reconnect: ${checkError.message}`
+            );
+          }
+        }
       }
+
+      if (!completed) {
+        failedRows += buffer.length;
+
+        logger.error(
+          `Batch ending at sourceId=${lastId} FAILED after retries: ${lastError?.message ?? "Unknown error"}`
+        );
+
+        try {
+          await reconnectPrisma();
+
+          const current = await prisma.importBatch.findUnique({
+            where: { id: batch.id },
+          });
+
+          const existingLog = Array.isArray(current?.errorLog)
+            ? (current!.errorLog as any[])
+            : [];
+
+          await prisma.importBatch.update({
+            where: { id: batch.id },
+            data: {
+              status: "failed",
+              rowsFailed: failedRows,
+              errorLog: [
+                ...existingLog,
+                {
+                  lastId,
+                  message: lastError?.message ?? "Unknown error",
+                  at: new Date().toISOString(),
+                },
+              ],
+            },
+          });
+        } catch (logError: any) {
+          logger.error(
+            `Could not record failure in importBatch: ${logError.message}`
+          );
+        }
+
+        throw lastError;
+      }
+
+      buffer = [];
     };
 
     await pipeline(
@@ -383,12 +483,12 @@ async function main() {
     }
 
     if (dryRun) {
-      logger.info("Dry run complete — no data was written.");
+      logger.info("Dry run complete â€” no data was written.");
       return;
     }
 
     // ---- Post-import validation ----
-    logger.info("Running post-import validation…");
+    logger.info("Running post-import validationâ€¦");
     const dbCount = await prisma.medicine.count();
     const dupIds = await prisma.$queryRaw<{ count: bigint }[]>`
       SELECT COUNT(*) as count FROM (SELECT id FROM medicines GROUP BY id HAVING COUNT(*) > 1) t
@@ -426,10 +526,10 @@ async function main() {
     });
 
     if (failedRows > 0 || !allValid) {
-      logger.error("Import finished with problems — see above. Re-run the same command to resume/retry.");
+      logger.error("Import finished with problems â€” see above. Re-run the same command to resume/retry.");
       process.exitCode = 1;
     } else {
-      logger.info("✓ Import completed and validated successfully.");
+      logger.info("âœ“ Import completed and validated successfully.");
     }
   } finally {
     await prisma.$disconnect();
@@ -441,3 +541,4 @@ main().catch((err) => {
   console.error("\nFatal error:", err);
   process.exit(1);
 });
+
