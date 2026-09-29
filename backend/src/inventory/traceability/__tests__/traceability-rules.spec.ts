@@ -186,4 +186,28 @@ describe("reconcile", () => {
     expect(result.remaining).toBe(0);
     expect(result.ledgerDrift).toBe(0);
   });
+
+  it("splits sold into online and counter without changing the total or the balance", () => {
+    // The counter and the website draw from ONE pool, so the split is a
+    // reporting breakdown of `sold`, not a second stock figure.
+    const result = reconcile(
+      { billReceived: 30, otherReceived: 0, sold: 12, otherSold: 0 },
+      30,
+      0,
+      18,
+      { online: 7, offline: 5 },
+    );
+    expect(result.sold).toBe(12);
+    expect(result.soldOnline).toBe(7);
+    expect(result.soldOffline).toBe(5);
+    expect(result.remaining).toBe(18);
+    expect(result.ledgerDrift).toBe(0);
+  });
+
+  it("defaults the channel split to zero for callers that only know the total", () => {
+    const result = reconcile({ billReceived: 5, otherReceived: 0, sold: 2, otherSold: 0 }, 5, 0, 3);
+    expect(result.soldOnline).toBe(0);
+    expect(result.soldOffline).toBe(0);
+    expect(result.sold).toBe(2);
+  });
 });

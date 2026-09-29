@@ -4,10 +4,22 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { MovementType, OrderStatus, PaymentStatus, Prisma, Role } from "@prisma/client";
+import {
+  MovementSource,
+  MovementType,
+  OrderStatus,
+  PaymentStatus,
+  Prisma,
+  Role,
+} from "@prisma/client";
 import type { Decimal } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { OrderBillingSnapshotService } from "../order-billing-snapshot/order-billing-snapshot.service";
+import {
+  BatchUnavailableError,
+  InsufficientStockError,
+  StockAllocationService,
+} from "../inventory/stock-allocation.service";
 import { computeFinalPrice } from "../shop-catalog/pricing";
 import { QueryOrdersDto } from "./dto/query-orders.dto";
 import {
@@ -196,6 +208,12 @@ function formatOrderWithCustomer(order: StaffOrderRow): StaffOrderResponse {
  * Deterministic batch allocation — FEFO (First-Expire-First-Out), the
  * standard pharmacy convention, then batch id for total determinism.
  * Batches with zero quantity are excluded.
+ *
+ * The POLICY now lives in `StockAllocationService.allocate`, which is shared
+ * with the counter-sale flow so the website and the till can never diverge on
+ * which batch a unit came from. This constant stays as the documented
+ * Prisma-side equivalent of the `ORDER BY expiry_date ASC, id ASC` that the
+ * locked query issues.
  */
 const BATCH_ALLOCATION_ORDER: Prisma.Enumerable<Prisma.InventoryBatchOrderByWithRelationInput> = [
   { expiryDate: "asc" },
@@ -207,6 +225,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly billingSnapshotService: OrderBillingSnapshotService,
+    private readonly allocation: StockAllocationService,
   ) {}
 
   /**
@@ -412,53 +431,39 @@ export class OrdersService {
         );
       }
 
-      // ---- 2. Exact allocation from the append-only OUTWARD trail ----
-      const movements = await tx.stockMovement.findMany({
-        where: {
-          referenceNumber: `ORDER-${orderId}`,
-          type: MovementType.OUTWARD,
-        },
-        orderBy: { id: "asc" },
-      });
-
-      const restoreByBatch = new Map<number, number>();
-      for (const mv of movements) {
-        if (mv.delta >= 0) continue;
-        restoreByBatch.set(
-          mv.inventoryBatchId,
-          (restoreByBatch.get(mv.inventoryBatchId) ?? 0) + -mv.delta,
-        );
-      }
-
-      // ---- 3. Restore each original batch + write one INWARD movement ----
-      for (const [batchId, restoreQuantity] of restoreByBatch) {
-        const rows = await tx.$queryRaw<Array<{ id: number; quantity: number }>>`
-          SELECT id, quantity FROM inventory_batches WHERE id = ${batchId} FOR UPDATE
-        `;
-        if (rows.length === 0) {
-          throw new ConflictException(
-            `Inventory batch #${batchId} from order #${orderId} no longer exists`,
-          );
-        }
-        const quantityBefore = rows[0].quantity;
-        const quantityAfter = quantityBefore + restoreQuantity;
-
-        await tx.inventoryBatch.update({
-          where: { id: batchId },
-          data: { quantity: quantityAfter },
-        });
-        await tx.stockMovement.create({
-          data: {
-            inventoryBatchId: batchId,
-            type: MovementType.INWARD,
-            delta: restoreQuantity,
-            quantityBefore,
-            quantityAfter,
-            notes: `Cancelled order #${orderId}`,
+      // ---- 2. Restore stock to the EXACT batches the order took from ----
+      // Delegated to the same `restoreFromReference` the counter-sale void
+      // uses, so a cancelled online order and a voided counter sale are
+      // reversed by one implementation. It reads the append-only OUTWARD trail
+      // rather than re-running FEFO: putting the units back in a different
+      // physical box would corrupt the batch audit trail and the expiry
+      // schedule.
+      // A source batch disappearing mid-flight (e.g. a batch deleted between
+      // the order and the cancel) is a conflict, not a crash: the order stays
+      // uncancelled and the caller gets 409.
+      let restored: number;
+      try {
+        ({ restored } = await this.allocation.restoreFromReference(
+          tx,
+          `ORDER-${orderId}`,
+          {
+            source: MovementSource.ORDER_CANCELLATION,
             referenceNumber: `ORDER-${orderId}-CANCEL`,
             performedBy: user.email,
+            performedByUserId: user.id,
+            notes: `Cancelled order #${orderId}`,
           },
-        });
+        ));
+      } catch (error) {
+        if (error instanceof BatchUnavailableError) {
+          throw new ConflictException(error.message);
+        }
+        throw error;
+      }
+      if (restored === 0) {
+        throw new ConflictException(
+          `Order #${orderId} has no outbound stock movements to reverse`,
+        );
       }
 
       // ---- 4. Conditional status flip ----
@@ -565,59 +570,32 @@ export class OrdersService {
         ),
       }));
 
-      // ---- 5. Lock + allocate inventory per demanded medicine (FEFO) ----
-      // Group demands by master medicine id — a medicine with several cart
-      // lines is impossible (unique (cartId, shopMedicineId)), but grouping
-      // keeps the allocator honest anyway.
+      // ---- 5. Group demands by master medicine ----
+      // A medicine with several cart lines is impossible (unique
+      // (cartId, shopMedicineId)), but summing keeps the allocator honest if
+      // that ever changes: two lines for one medicine must compete for one
+      // pool of stock, not each get the full batch.
       const byMedicine = new Map<number, Demand>();
       for (const demand of demands) {
-        byMedicine.set(demand.medicineId, demand);
+        const existing = byMedicine.get(demand.medicineId);
+        if (existing) {
+          existing.quantity += demand.quantity;
+        } else {
+          byMedicine.set(demand.medicineId, { ...demand });
+        }
       }
 
       let subtotal = new Prisma.Decimal(0);
-      const allocations: Array<{
-        inventoryBatchId: number;
-        take: number;
-        quantityBefore: number;
-        quantityAfter: number;
-      }> = [];
-
-      for (const [medicineId, demand] of byMedicine) {
-        // Row-level exclusive locks, FEFO order — same locking strategy as
-        // StockMovementsService.applyMovement. FOR UPDATE blocks concurrent
-        // order/stock transactions from reading a stale quantity.
-        const batches = await tx.$queryRaw<Array<{ id: number; quantity: number }>>`
-          SELECT id, quantity FROM inventory_batches
-          WHERE medicine_id = ${medicineId} AND quantity > 0
-          ORDER BY expiry_date ASC, id ASC
-          FOR UPDATE
-        `;
-
-        let remaining = demand.quantity;
-        for (const batch of batches) {
-          if (remaining <= 0) break;
-          const take = Math.min(batch.quantity, remaining);
-          allocations.push({
-            inventoryBatchId: batch.id,
-            take,
-            quantityBefore: batch.quantity,
-            quantityAfter: batch.quantity - take,
-          });
-          remaining -= take;
-        }
-
-        if (remaining > 0) {
-          throw new BadRequestException(
-            `Insufficient stock for ${demand.medicineName}. ` +
-              `Requested ${demand.quantity}, available ${demand.quantity - remaining}. ` +
-              "Please review your cart.",
-          );
-        }
-
+      for (const demand of byMedicine.values()) {
         subtotal = subtotal.add(new Prisma.Decimal(demand.unitPrice).mul(demand.quantity));
       }
 
       // ---- 6. Create the Order + immutable OrderItem snapshots ----
+      // The order row is created BEFORE the stock is allocated because the
+      // movements reference `ORDER-{id}`, and reversal depends on that
+      // reference being real. Stock validation still happens inside this same
+      // transaction, so a shortage rolls the order straight back — a placed
+      // order can never survive a failed allocation.
       const order = await tx.order.create({
         data: {
           userId,
@@ -639,34 +617,47 @@ export class OrdersService {
         include: { items: true },
       });
 
-      // ---- 6. Freeze the immutable billing snapshot (Phase 5.11) ----
+      // ---- 7. Freeze the immutable billing snapshot (Phase 5.11) ----
       // Seller / buyer / place-of-supply are composed from the CURRENT
       // profiles INSIDE this same transaction (snapshot service reuses its own
       // buildSnapshot logic). If the snapshot cannot be frozen the whole order
       // rolls back — a placed order always carries its billing history.
       await this.billingSnapshotService.createInTransaction(tx, order.id);
 
-      // ---- 7. Deduct inventory + write one OUTWARD movement per batch ----
-      for (const allocation of allocations) {
-        await tx.inventoryBatch.update({
-          where: { id: allocation.inventoryBatchId },
-          data: { quantity: allocation.quantityAfter },
-        });
-        await tx.stockMovement.create({
-          data: {
-            inventoryBatchId: allocation.inventoryBatchId,
-            type: "OUTWARD",
-            delta: -allocation.take, // negative = outward, matches existing convention
-            quantityBefore: allocation.quantityBefore,
-            quantityAfter: allocation.quantityAfter,
-            notes: `Order #${order.id}`,
+      // ---- 8. Lock + allocate inventory, then write the OUTWARD movements ----
+      // The website and the counter share this ONE allocation path, so a cart
+      // order and a counter sale compete for the same units under the same row
+      // locks and neither can oversell the other. `source` is the only thing
+      // that tells the two apart in the ledger; the stock maths is identical.
+      try {
+        await this.allocation.consume(
+          tx,
+          [...byMedicine.values()].map((d) => ({
+            medicineId: d.medicineId,
+            medicineName: d.medicineName,
+            quantity: d.quantity,
+            inventoryBatchId: null,
+          })),
+          {
+            source: MovementSource.ONLINE_SALE,
             referenceNumber: `ORDER-${order.id}`,
             performedBy,
+            performedByUserId: userId,
+            notes: `Order #${order.id}`,
           },
-        });
+        );
+      } catch (error) {
+        if (error instanceof InsufficientStockError) {
+          throw new BadRequestException(
+            `Insufficient stock for ${error.medicineName}. ` +
+              `Requested ${error.requested}, available ${error.available}. ` +
+              "Please review your cart.",
+          );
+        }
+        throw error;
       }
 
-      // ---- 8. Clear the cart (items only; the cart row stays) ----
+      // ---- 9. Clear the cart (items only; the cart row stays) ----
       await tx.cartItem.deleteMany({ where: { cartId: cartId! } });
 
       return formatOrder(order);

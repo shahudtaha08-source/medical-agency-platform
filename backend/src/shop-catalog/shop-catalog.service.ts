@@ -281,6 +281,10 @@ export class ShopCatalogService {
     // One aggregate query for the whole page (no N+1): summed batch
     // quantity per master medicine id. Batches with no rows simply don't
     // appear in the result and are treated as 0.
+    //
+    // This deliberately mirrors the cart's and the allocator's definition of
+    // "available" — summed InventoryBatch.quantity. The catalogue must not
+    // report a different figure than the one the sale path will honour.
     const medicineIds = rows.map((row) => row.medicineId);
     const stockRows =
       medicineIds.length > 0
@@ -296,11 +300,12 @@ export class ShopCatalogService {
 
     return {
       data: rows.map((row) => {
-        // The summed batch quantity is used ONLY to derive the coarse stock
-        // status. It is never returned to customers — exposing an exact stock
-        // count is internal inventory information. Staff/Admin read real
-        // quantities through the inventory endpoints instead.
-        const availableQuantity = stockByMedicineId.get(row.medicineId) ?? 0;
+        // The live, sellable figure. Customers asked to see exactly how many
+        // units they can buy, so `availableQuantity` is returned alongside the
+        // coarse status. Both are DERIVED from InventoryBatch on every read —
+        // there is no cached availability to go stale, and it is the same pool
+        // the counter sells from.
+        const availableQuantity = Math.max(0, stockByMedicineId.get(row.medicineId) ?? 0);
         return {
           // Shop entry id — the id customers reference.
           id: row.id,
@@ -314,6 +319,7 @@ export class ShopCatalogService {
             ? row.discountPercent.toFixed(2)
             : null,
           finalPrice: computeFinalPrice(row.sellingPrice, row.discountPercent),
+          availableQuantity,
           stockStatus: (availableQuantity > 0
             ? "IN_STOCK"
             : "OUT_OF_STOCK") as StockStatus,

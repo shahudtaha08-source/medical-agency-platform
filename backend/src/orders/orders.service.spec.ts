@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from "@nest
 import { OrderStatus, PaymentStatus, Prisma, Role } from "@prisma/client";
 import { validate } from "class-validator";
 import { OrdersService } from "./orders.service";
+import { StockAllocationService } from "../inventory/stock-allocation.service";
 import { OrderBillingSnapshotService } from "../order-billing-snapshot/order-billing-snapshot.service";
 import { computeFinalPrice } from "../shop-catalog/pricing";
 import { isAllowedTransition, isCancellable } from "./order-status-workflow";
@@ -115,23 +116,41 @@ function buildDb() {
         return { count: before - cartItems.length };
       }),
     },
-    $queryRaw: jest.fn(async (strings: TemplateStringsArray, param: number) => {
-      const sql = strings[0];
-      // Lock the order row: SELECT id, status FROM orders WHERE id = ${id} FOR UPDATE
+    $queryRaw: jest.fn(async (strings: TemplateStringsArray, ...params: any[]) => {
+      const sql = strings.join("?");
+      // Lock the order row: SELECT ... FROM orders WHERE id = ${id} FOR UPDATE
       if (sql.includes("FROM orders")) {
-        const order = orders.find((o) => o.id === param);
+        const order = orders.find((o) => o.id === params[0]);
         return order ? [{ id: order.id, status: order.status }] : [];
       }
-      // Lock one batch: ... inventory_batches WHERE id = ${id} FOR UPDATE
-      if (sql.includes("WHERE medicine_id") === false) {
-        const batch = inventoryBatches.find((b) => b.id === param);
-        return batch ? [{ id: batch.id, quantity: batch.quantity }] : [];
+      // Lock one named batch: inventory_batches WHERE id = ${id} FOR UPDATE
+      if (!sql.includes("WHERE medicine_id")) {
+        const batch = inventoryBatches.find((b) => b.id === params[0]);
+        return batch
+          ? [
+              {
+                id: batch.id,
+                medicine_id: batch.medicineId,
+                batch_number: (batch as any).batchNumber ?? null,
+                expiry_date: batch.expiryDate,
+                quantity: batch.quantity,
+              },
+            ]
+          : [];
       }
-      // FEFO allocation: ... WHERE medicine_id = ${id} AND quantity > 0 ORDER BY expiry_date ASC, id ASC FOR UPDATE
+      // FEFO allocation: ... WHERE medicine_id = ${id} AND quantity > 0
+      // ORDER BY expiry_date ASC, id ASC FOR UPDATE — returned in raw DB
+      // (snake_case) shape, exactly like the real driver.
       return inventoryBatches
-        .filter((b) => b.medicineId === param && b.quantity > 0)
+        .filter((b) => b.medicineId === params[0] && b.quantity > 0)
         .sort((a, b) => a.expiryDate.getTime() - b.expiryDate.getTime() || a.id - b.id)
-        .map((b) => ({ id: b.id, quantity: b.quantity }));
+        .map((b) => ({
+          id: b.id,
+          medicine_id: b.medicineId,
+          batch_number: (b as any).batchNumber ?? null,
+          expiry_date: b.expiryDate,
+          quantity: b.quantity,
+        }));
     }),
     order: {
       create: jest.fn(async ({ data }: any) => {
@@ -300,6 +319,7 @@ function buildDb() {
   const service = new OrdersService(
     prisma as any,
     new OrderBillingSnapshotService(prisma as any),
+    new StockAllocationService(prisma as any),
   );
   return { service, prisma };
 }

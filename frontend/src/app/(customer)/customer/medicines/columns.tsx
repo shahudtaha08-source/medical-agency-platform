@@ -56,7 +56,9 @@ export function getCustomerCatalogColumns(
       header: "Availability",
       cell: ({ row }) =>
         row.original.stockStatus === "IN_STOCK" ? (
-          <Badge variant="success">In stock</Badge>
+          <Badge variant="success">
+            In stock · {row.original.availableQuantity.toLocaleString("en-IN")}
+          </Badge>
         ) : (
           <Badge variant="secondary">Out of stock</Badge>
         ),

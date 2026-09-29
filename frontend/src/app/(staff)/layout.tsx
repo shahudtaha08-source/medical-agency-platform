@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Boxes, Pill, Building2, Store, ShoppingCart, PanelLeftClose, PanelLeft, FileUp, Settings, FileText, ScrollText, Wallet, ReceiptIndianRupee } from "lucide-react";
+import { LayoutDashboard, Boxes, Pill, Building2, Store, ShoppingCart, PanelLeftClose, PanelLeft, FileUp, Settings, FileText, ScrollText, Wallet, ReceiptIndianRupee, IndianRupee } from "lucide-react";
 import { useUIStore } from "@/store/ui-store";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   { href: "/staff/catalog-import", label: "Catalog Import", icon: FileUp },
   { href: "/staff/suppliers", label: "Suppliers", icon: Building2 },
   { href: "/staff/stock-receipts", label: "Supplier Bills", icon: ReceiptIndianRupee },
+  { href: "/staff/offline-sales", label: "Counter Sales", icon: IndianRupee },
   { href: "/staff/invoices", label: "Invoices", icon: FileText },
   { href: "/staff/credit-notes", label: "Credit Notes", icon: ScrollText },
   { href: "/staff/payments", label: "Payments", icon: Wallet },

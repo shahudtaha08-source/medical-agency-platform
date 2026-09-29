@@ -5,7 +5,10 @@
  * Deliberately EXCLUDED by design — these fields never exist on these types:
  *   - Master Medicine.mrp (customer price comes only from ShopMedicine)
  *   - purchasePrice / supplier / InventoryBatch internals / StockMovement
- *   - exact stock quantities (customers see only the coarse stockStatus)
+ *
+ * `availableQuantity` is the live summed InventoryBatch.quantity for the
+ * medicine — the same pool the allocator and the counter sell from. It is
+ * DERIVED on every read and can never drift from the sale path.
  */
 
 export type StockStatus = "IN_STOCK" | "OUT_OF_STOCK";
@@ -25,7 +28,9 @@ export interface CustomerCatalogItem {
   discountPercent: string | null;
   /** Server-computed final price = sellingPrice × (1 − discount/100). */
   finalPrice: string;
-  /** Coarse availability only — no exact stock count is exposed. */
+  /** Live sellable units, summed from InventoryBatch. Never cached. */
+  availableQuantity: number;
+  /** Coarse availability derived from availableQuantity. */
   stockStatus: StockStatus;
 }
 

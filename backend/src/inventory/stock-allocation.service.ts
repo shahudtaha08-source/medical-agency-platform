@@ -224,13 +224,13 @@ export class StockAllocationService {
     const rows =
       demand.inventoryBatchId != null
         ? await tx.$queryRaw<LockedBatch[]>`
-            SELECT id, batch_number, expiry_date, quantity
+            SELECT id, medicine_id, batch_number, expiry_date, quantity
             FROM inventory_batches
             WHERE id = ${demand.inventoryBatchId}
             FOR UPDATE
           `
         : await tx.$queryRaw<LockedBatch[]>`
-            SELECT id, batch_number, expiry_date, quantity
+            SELECT id, medicine_id, batch_number, expiry_date, quantity
             FROM inventory_batches
             WHERE medicine_id = ${demand.medicineId} AND quantity > 0
             ORDER BY expiry_date ASC, id ASC
@@ -248,21 +248,18 @@ export class StockAllocationService {
     // could sell product X out of product Y's batch.
     if (demand.inventoryBatchId != null) {
       const batch = rows[0];
-      const available = batch.quantity - takenFrom(batch.id);
-      if (available <= 0) {
-        throw new InsufficientStockError(
-          demand.medicineId,
-          `${demand.medicineName} (batch ${batch.batch_number ?? batch.id})`,
-          demand.quantity,
-          Math.max(0, available),
-        );
+      if (batch.medicine_id !== demand.medicineId) {
+        throw new BatchUnavailableError(batch.id, demand.medicineName);
       }
-      if (available < demand.quantity) {
+      // `takenFrom` matters here: a second line in the same sale naming this
+      // batch must see the balance the first line left, not the pre-sale one.
+      const quantityBefore = batch.quantity - takenFrom(batch.id);
+      if (quantityBefore < demand.quantity) {
         throw new InsufficientStockError(
           demand.medicineId,
           `${demand.medicineName} (batch ${batch.batch_number ?? batch.id})`,
           demand.quantity,
-          available,
+          Math.max(0, quantityBefore),
         );
       }
       recordTaken(batch.id, demand.quantity);
@@ -272,8 +269,8 @@ export class StockAllocationService {
           batchNumber: batch.batch_number,
           expiryDate: batch.expiry_date,
           take: demand.quantity,
-          quantityBefore: batch.quantity,
-          quantityAfter: batch.quantity - demand.quantity,
+          quantityBefore,
+          quantityAfter: quantityBefore - demand.quantity,
         },
       ];
     }
@@ -283,6 +280,11 @@ export class StockAllocationService {
     let available = 0;
 
     for (const batch of rows) {
+      // Movements are written at the END of `consume`, so every line in this
+      // sale reads the same DB snapshot and the running `takenFrom` total is
+      // what carries the effect of earlier lines forward. Without that, two
+      // lines drawing on one batch would each write the same `quantityAfter`
+      // and the second write would silently put stock back.
       const stillAvailable = Math.max(0, batch.quantity - takenFrom(batch.id));
       available += stillAvailable;
       if (remaining <= 0 || stillAvailable <= 0) continue;
@@ -294,8 +296,8 @@ export class StockAllocationService {
         batchNumber: batch.batch_number,
         expiryDate: batch.expiry_date,
         take,
-        quantityBefore: batch.quantity,
-        quantityAfter: batch.quantity - take,
+        quantityBefore: stillAvailable,
+        quantityAfter: stillAvailable - take,
       });
       remaining -= take;
     }
@@ -347,6 +349,7 @@ export class StockAllocationService {
 
 interface LockedBatch {
   id: number;
+  medicine_id: number;
   batch_number: string | null;
   expiry_date: Date | null;
   quantity: number;

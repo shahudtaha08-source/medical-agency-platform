@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { MovementSource, MovementType, OfflineSaleStatus, Prisma } from "@prisma/client";
+import { MovementSource, OfflineSaleStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   BatchUnavailableError,
@@ -14,7 +14,7 @@ import {
 } from "../inventory/stock-allocation.service";
 import { CreateOfflineSaleDto } from "./dto/create-offline-sale.dto";
 import { QueryOfflineSalesDto } from "./dto/query-offline-sales.dto";
-import { OFFLINE_SALE_REFERENCE_PREFIX, financialYearFor, formatOfflineSaleNumber } from "./offline-sale-numbering";
+import { financialYearFor, formatOfflineSaleNumber } from "./offline-sale-numbering";
 
 export interface AuthenticatedActor {
   id: number;
@@ -49,6 +49,12 @@ export class OfflineSalesService {
    * rather than both succeeding.
    */
   async create(dto: CreateOfflineSaleDto, actor: AuthenticatedActor) {
+    // One line per medicine. Two lines for the same product would have to be
+    // reconciled against a single pool of stock and a single price, and a
+    // second line is either a mis-key or an attempt to sell the same product
+    // twice at a chosen price. Neither belongs in a sale.
+    this.assertOneLinePerMedicine(dto);
+
     // Validate the medicines and price the lines BEFORE opening the
     // transaction, so a typo in a product id cannot hold locks open.
     const medicineIds = [...new Set(dto.items.map((i) => i.medicineId))];
@@ -60,6 +66,24 @@ export class OfflineSalesService {
     for (const id of medicineIds) {
       if (!byId.has(id)) throw new NotFoundException(`Medicine with id ${id} not found`);
     }
+
+    // Money is checked before any stock is touched: a discount larger than the
+    // sale is a keying error, and rejecting it while holding batch row locks
+    // would be a needless way to stall the counter.
+    const subtotal = dto.items.reduce(
+      (acc, item) => acc.add(new Prisma.Decimal(item.unitPrice).mul(item.quantity)),
+      new Prisma.Decimal(0),
+    );
+    const discountTotal = new Prisma.Decimal(dto.discountTotal ?? 0);
+    if (discountTotal.lt(0)) {
+      throw new BadRequestException("Discount cannot be negative");
+    }
+    if (discountTotal.gt(subtotal)) {
+      throw new BadRequestException(
+        `Discount ${discountTotal.toString()} cannot exceed the sale total ${subtotal.toString()}`,
+      );
+    }
+    const grandTotal = subtotal.minus(discountTotal);
 
     return this.prisma.$transaction(async (tx) => {
       const { referenceNumber, financialYear } = await this.nextReferenceNumber(tx);
@@ -75,7 +99,8 @@ export class OfflineSalesService {
       });
 
       // A named batch must actually belong to the medicine being sold. Checked
-      // up front so a mismatch is a clear 400, not a confusing shortage.
+      // up front so a mismatch is a clear 400, not a confusing shortage; the
+      // allocator re-checks the same thing under the batch's row lock.
       await this.assertBatchesMatchMedicines(tx, demands);
 
       let outcomes;
@@ -101,19 +126,7 @@ export class OfflineSalesService {
         throw error;
       }
 
-      // ---- Price the sale, from server-side arithmetic only ----
       const lines = this.buildLines(dto, outcomes, byId);
-      const subtotal = lines.reduce(
-        (acc, l) => acc.add(new Prisma.Decimal(l.lineTotal)),
-        new Prisma.Decimal(0),
-      );
-      const discountTotal = new Prisma.Decimal(dto.discountTotal ?? 0);
-      if (discountTotal.gt(subtotal)) {
-        throw new BadRequestException(
-          `Discount ${discountTotal.toString()} cannot exceed the sale total ${subtotal.toString()}`,
-        );
-      }
-      const grandTotal = subtotal.minus(discountTotal);
 
       const sale = await tx.offlineSale.create({
         data: {
@@ -150,7 +163,7 @@ export class OfflineSalesService {
         include: { items: true },
       });
 
-      return this.format(sale, new Map());
+      return this.format(sale);
     });
   }
 
@@ -185,17 +198,26 @@ export class OfflineSalesService {
       // to the exact boxes they left. The reversal is stamped with its own
       // reference so it can never be mistaken for, or re-reversed by, a
       // second look at the original sale.
-      const { restored, batches } = await this.allocation.restoreFromReference(
-        tx,
-        referenceNumber,
-        {
-          source: MovementSource.OFFLINE_SALE_VOID,
-          referenceNumber: `${referenceNumber}-VOID`,
-          performedBy: actor.email,
-          performedByUserId: actor.id,
-          notes: `Voided counter sale ${referenceNumber}`,
-        },
-      );
+      let restored: number;
+      let batches: number;
+      try {
+        ({ restored, batches } = await this.allocation.restoreFromReference(
+          tx,
+          referenceNumber,
+          {
+            source: MovementSource.OFFLINE_SALE_VOID,
+            referenceNumber: `${referenceNumber}-VOID`,
+            performedBy: actor.email,
+            performedByUserId: actor.id,
+            notes: `Voided counter sale ${referenceNumber}`,
+          },
+        ));
+      } catch (error) {
+        if (error instanceof BatchUnavailableError) {
+          throw new ConflictException(error.message);
+        }
+        throw error;
+      }
       if (restored === 0) {
         throw new ConflictException(
           `Counter sale ${referenceNumber} has no stock movements to reverse`,
@@ -214,7 +236,7 @@ export class OfflineSalesService {
         include: { items: true, recordedByUser: { select: { fullName: true } } },
       });
 
-      return { sale: this.format(updated, new Map()), restored, batches };
+      return { sale: this.format(updated), restored, batches };
     });
   }
 
@@ -259,7 +281,7 @@ export class OfflineSalesService {
     ]);
 
     return {
-      data: data.map((sale) => this.format(sale, new Map())),
+      data: data.map((sale) => this.format(sale)),
       meta: {
         page,
         pageSize,
@@ -275,7 +297,7 @@ export class OfflineSalesService {
       include: { items: true, recordedByUser: { select: { fullName: true } } },
     });
     if (!sale) throw new NotFoundException(`Counter sale #${id} not found`);
-    return this.format(sale, new Map());
+    return this.format(sale);
   }
 
   // =========================================================================
@@ -299,6 +321,19 @@ export class OfflineSalesService {
       referenceNumber: formatOfflineSaleNumber(financialYear, lastSequence),
       financialYear,
     };
+  }
+
+  private assertOneLinePerMedicine(dto: CreateOfflineSaleDto) {
+    const seen = new Set<number>();
+    for (const item of dto.items) {
+      if (seen.has(item.medicineId)) {
+        throw new BadRequestException(
+          `Medicine ${item.medicineId} appears on more than one line. ` +
+            "Combine the quantities into a single line.",
+        );
+      }
+      seen.add(item.medicineId);
+    }
   }
 
   private async assertBatchesMatchMedicines(
@@ -432,7 +467,6 @@ export class OfflineSalesService {
       }>;
       recordedByUser?: { fullName: string } | null;
     },
-    _actors: Map<number, string>,
   ) {
     return {
       id: sale.id,

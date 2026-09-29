@@ -57,10 +57,13 @@ export class TraceabilityService {
   }
 
   /** Shared FROM/JOIN so the count query and the page query can never disagree
-   *  about which rows are in scope. */
+   *  about which rows are in scope. The manufacturer join is UNCONDITIONAL
+   *  because `COLUMNS` always projects `mf.name`: making it conditional on
+   *  `search` produced SQL that referenced a table it had not joined. */
   private static readonly FROM = Prisma.sql`
     FROM inventory_batches b
     JOIN medicines m ON m.id = b.medicine_id
+    LEFT JOIN manufacturers mf ON mf.id = m.manufacturer_id
     LEFT JOIN suppliers s ON s.id = b.supplier_id
   `;
 
@@ -68,6 +71,8 @@ export class TraceabilityService {
     COALESCE(mv.bill_received, 0)  AS bill_received,
     COALESCE(mv.other_received, 0) AS other_received,
     COALESCE(mv.sold, 0)           AS sold,
+    COALESCE(mv.sold_online, 0)    AS sold_online,
+    COALESCE(mv.sold_offline, 0)   AS sold_offline,
     COALESCE(mv.other_sold, 0)     AS other_sold
   `;
 
@@ -76,11 +81,18 @@ export class TraceabilityService {
    * `inventory_batch_id`, so it uses the composite index and only sums the
    * movements of the rows actually being returned.
    *
-   * Bucket rules, matching traceability-rules.ts exactly:
-   *   billReceived  INWARD  + reference is a receipt number   (free goods included)
+   * Bucket rules:
+   *   billReceived  INWARD  posted by an approved supplier bill (SR/...)
    *   otherReceived INWARD  without a receipt reference, plus positive ADJUSTMENT
-   *   sold          OUTWARD against an order
+   *   sold          OUTWARD classified as a sale, whether from the website or
+   *                 the counter — this is what "sold" means to the owner
+   *   soldOnline    the ONLINE_SALE part of `sold`
+   *   soldOffline   the OFFLINE_SALE part of `sold`
    *   otherSold     any other OUTWARD, plus negative ADJUSTMENT
+   *
+   * A movement counts as a sale when its `source` says so. The reference-prefix
+   * test is kept ONLY as a fallback for rows written before `source` existed
+   * (they were backfilled, so it should match nothing new).
    */
   private static readonly LATERAL_TOTALS = Prisma.sql`
     LEFT JOIN LATERAL (
@@ -95,11 +107,18 @@ export class TraceabilityService {
         + COALESCE(SUM(CASE WHEN mv.type = 'ADJUSTMENT' AND mv.delta > 0
                              THEN mv.delta END), 0)  AS other_received,
         COALESCE(SUM(CASE WHEN mv.type = 'OUTWARD'
-                           AND mv.reference_number LIKE ${ORDER_MOVEMENT_PREFIX + '%'}
+                           AND (COALESCE(mv.source IN ('ONLINE_SALE', 'OFFLINE_SALE'), false)
+                                OR (mv.source IS NULL
+                                    AND COALESCE(mv.reference_number, '') LIKE ${ORDER_MOVEMENT_PREFIX + '%'}))
                           THEN -mv.delta END), 0) AS sold,
+        COALESCE(SUM(CASE WHEN mv.type = 'OUTWARD' AND mv.source = 'ONLINE_SALE'
+                          THEN -mv.delta END), 0) AS sold_online,
+        COALESCE(SUM(CASE WHEN mv.type = 'OUTWARD' AND mv.source = 'OFFLINE_SALE'
+                          THEN -mv.delta END), 0) AS sold_offline,
         COALESCE(SUM(CASE WHEN mv.type = 'OUTWARD'
-                           AND (mv.reference_number IS NULL
-                                OR mv.reference_number NOT LIKE ${ORDER_MOVEMENT_PREFIX + '%'})
+                           AND NOT (COALESCE(mv.source IN ('ONLINE_SALE', 'OFFLINE_SALE'), false)
+                                    OR (mv.source IS NULL
+                                        AND COALESCE(mv.reference_number, '') LIKE ${ORDER_MOVEMENT_PREFIX + '%'}))
                           THEN -mv.delta END), 0)
         + COALESCE(SUM(CASE WHEN mv.type = 'ADJUSTMENT' AND mv.delta < 0
                              THEN -mv.delta END), 0) AS other_sold
@@ -211,16 +230,13 @@ export class TraceabilityService {
   }
 
   /**
-   * The manufacturer join is only needed when a free-text search can touch the
-   * company name, so it is kept out of the default FROM and added on demand.
-   * Doing it this way keeps the common (no-search) count query one join lighter
-   * while still letting `search` cover the company.
+   * Kept as a method so both the page query and `findOne` compose FROM through
+   * one place. The manufacturer join now lives in FROM itself (it is always
+   * needed for `company_name`), so search no longer changes the table set and
+   * the count query can never see a different join than its page query.
    */
-  private from(q: QueryTraceabilityDto): Prisma.Sql {
-    return q.search
-      ? Prisma.sql`${TraceabilityService.FROM}
-          LEFT JOIN manufacturers mf ON mf.id = m.manufacturer_id`
-      : TraceabilityService.FROM;
+  private from(_q: QueryTraceabilityDto): Prisma.Sql {
+    return TraceabilityService.FROM;
   }
 
   private static readonly COLUMNS = Prisma.sql`
@@ -287,7 +303,6 @@ export class TraceabilityService {
     const rows = await this.prisma.$queryRaw<RawBatchRow[]>(Prisma.sql`
       SELECT ${TraceabilityService.COLUMNS}
       ${TraceabilityService.FROM}
-      LEFT JOIN manufacturers mf ON mf.id = m.manufacturer_id
       ${TraceabilityService.LATERAL_TOTALS}
       WHERE b.id = ${id}
     `);
@@ -569,7 +584,10 @@ export class TraceabilityService {
       sold: num(row.sold),
       otherSold: num(row.other_sold),
     };
-    const quantities = reconcile(buckets, paidQuantity, freeQuantity, row.quantity);
+    const quantities = reconcile(buckets, paidQuantity, freeQuantity, row.quantity, {
+      online: num(row.sold_online),
+      offline: num(row.sold_offline),
+    });
     const first = contributions[0] ?? null;
 
     return {
@@ -619,6 +637,10 @@ export class TraceabilityService {
         paidQuantity: quantities.paidQuantity,
         freeQuantity: quantities.freeQuantity,
         sold: quantities.sold,
+        // Where the sold units actually left: the website vs the counter. Both
+        // are slices of `sold`, shown side by side rather than added to it.
+        soldOnline: quantities.soldOnline,
+        soldOffline: quantities.soldOffline,
         otherIn: quantities.otherIn,
         otherOut: quantities.otherOut,
         remaining: quantities.remaining,
@@ -684,6 +706,7 @@ export class TraceabilityService {
   private toMovementTimelineEntry(m: {
     id: number;
     type: string;
+    source: string | null;
     delta: number;
     quantityBefore: number;
     quantityAfter: number;
@@ -693,32 +716,43 @@ export class TraceabilityService {
     createdAt: Date;
   }) {
     const ref = m.referenceNumber;
-    const isReceipt = !!ref && ref.startsWith(RECEIPT_MOVEMENT_PREFIX);
-    const isOrder = !!ref && ref.startsWith(ORDER_MOVEMENT_PREFIX);
+    const isReceipt = m.source === "SUPPLIER_RECEIPT" || (!!ref && ref.startsWith(RECEIPT_MOVEMENT_PREFIX));
+    const isOrder = m.source === "ONLINE_SALE" || (!!ref && ref.startsWith(ORDER_MOVEMENT_PREFIX));
+    const isSale = m.source === "ONLINE_SALE" || m.source === "OFFLINE_SALE" || isOrder;
+    // A labelled event is chosen from `source` first — the explicit reason the
+    // movement was written — and only falls back to the reference prefix for
+    // rows written before `source` existed. That is what stops a manual
+    // stock-in being presented as a sale.
+    const event =
+      m.type === "ADJUSTMENT"
+        ? "ADJUSTMENT"
+        : m.source === "OFFLINE_SALE_VOID"
+          ? "SALE_VOIDED"
+          : m.source === "ORDER_CANCELLATION"
+            ? "ORDER_CANCELLED"
+            : m.type === "INWARD"
+              ? isReceipt
+                ? "RECEIPT_POSTED"
+                : "STOCK_IN"
+              : isSale
+                ? m.source === "OFFLINE_SALE"
+                  ? "SOLD_OFFLINE"
+                  : "SOLD_ONLINE"
+                : m.type === "OUTWARD"
+                  ? "STOCK_OUT"
+                  : "MOVEMENT";
     return {
       id: m.id,
       at: m.createdAt,
-      // A movement is labelled by what its reference number proves it is, so a
-      // manual stock-in can never be presented as a sale.
-      event:
-        m.type === "ADJUSTMENT"
-          ? "ADJUSTMENT"
-          : m.type === "INWARD"
-            ? isReceipt
-              ? "RECEIPT_POSTED"
-              : "STOCK_IN"
-            : isOrder
-              ? "SOLD"
-              : m.type === "OUTWARD"
-                ? "STOCK_OUT"
-                : "MOVEMENT",
+      source: m.source,
+      event,
       direction: m.delta >= 0 ? "IN" : "OUT",
       delta: m.delta,
       magnitude: Math.abs(m.delta),
       quantityBefore: m.quantityBefore,
       quantityAfter: m.quantityAfter,
       referenceNumber: ref,
-      referenceLabel: isOrder ? `Sale ${ref.replace(ORDER_MOVEMENT_PREFIX, "#")}` : ref,
+      referenceLabel: isOrder ? `Sale ${ref?.replace(ORDER_MOVEMENT_PREFIX, "#")}` : ref,
       performedBy: m.performedBy,
       notes: m.notes,
     };
@@ -758,6 +792,8 @@ interface RawBatchRow {
   bill_received: number | string | bigint;
   other_received: number | string | bigint;
   sold: number | string | bigint;
+  sold_online: number | string | bigint;
+  sold_offline: number | string | bigint;
   other_sold: number | string | bigint;
 }
 

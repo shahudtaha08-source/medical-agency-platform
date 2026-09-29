@@ -15,8 +15,8 @@ const fmtINR = (value: string) =>
 /**
  * One catalogue card. Renders ONLY fields present on the customer-safe
  * projection returned by GET /api/catalog — name, manufacturer, pack size,
- * finalPrice, discountPercent and stockStatus. Master MRP, purchase prices and
- * exact stock counts are not on this type and therefore cannot leak here.
+ * finalPrice, discountPercent, availableQuantity and stockStatus. Master MRP,
+ * purchase prices and batch internals are not on this type and cannot leak.
  *
  * `canOrder` is true only for a signed-in CUSTOMER, because /api/cart is
  * CUSTOMER-only and this is a public page.
@@ -42,7 +42,9 @@ export function MedicineCard({
         <span
           className={`smr-stock ${inStock ? "smr-stock-in" : "smr-stock-out"}`}
         >
-          {inStock ? "In stock" : "Out of stock"}
+          {inStock
+            ? `${item.availableQuantity.toLocaleString("en-IN")} in stock`
+            : "Out of stock"}
         </span>
       </div>
 

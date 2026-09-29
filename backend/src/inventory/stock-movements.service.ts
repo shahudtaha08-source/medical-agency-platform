@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { MovementType } from "@prisma/client";
+import { MovementSource, MovementType } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { StockInDto } from "./dto/stock-in.dto";
 import { StockOutDto } from "./dto/stock-out.dto";
@@ -13,18 +13,25 @@ export class StockMovementsService {
   /**
    * INWARD movement: adds quantity to the batch.
    * delta = +quantity (positive, stored as-is).
+   *
+   * Source is MANUAL_STOCK_IN, which is what keeps a hand-keyed stock-in
+   * distinguishable from a supplier delivery in the ledger. The receipt
+   * approval path writes SUPPLIER_RECEIPT instead.
    */
   async stockIn(
     inventoryBatchId: number,
     dto: StockInDto,
     performedBy: string,
+    performedByUserId?: number | null,
   ) {
     return this.applyMovement({
       inventoryBatchId,
       type: MovementType.INWARD,
+      source: MovementSource.MANUAL_STOCK_IN,
       notes: dto.notes ?? null,
       referenceNumber: dto.referenceNumber ?? null,
       performedBy,
+      performedByUserId,
       compute: (current) => {
         const delta = dto.quantity; // positive
         return { delta, quantityAfter: current + delta };
@@ -41,13 +48,16 @@ export class StockMovementsService {
     inventoryBatchId: number,
     dto: StockOutDto,
     performedBy: string,
+    performedByUserId?: number | null,
   ) {
     return this.applyMovement({
       inventoryBatchId,
       type: MovementType.OUTWARD,
+      source: MovementSource.MANUAL_STOCK_OUT,
       notes: dto.notes ?? null,
       referenceNumber: dto.referenceNumber ?? null,
       performedBy,
+      performedByUserId,
       compute: (current) => {
         if (dto.quantity > current) {
           throw new BadRequestException(
@@ -68,13 +78,16 @@ export class StockMovementsService {
     inventoryBatchId: number,
     dto: AdjustStockDto,
     performedBy: string,
+    performedByUserId?: number | null,
   ) {
     return this.applyMovement({
       inventoryBatchId,
       type: MovementType.ADJUSTMENT,
+      source: MovementSource.MANUAL_ADJUSTMENT,
       notes: dto.notes ?? null,
       referenceNumber: dto.referenceNumber ?? null,
       performedBy,
+      performedByUserId,
       compute: (current) => {
         const delta = dto.targetQuantity - current;
         return { delta, quantityAfter: dto.targetQuantity };
@@ -146,16 +159,20 @@ export class StockMovementsService {
   private async applyMovement({
     inventoryBatchId,
     type,
+    source,
     notes,
     referenceNumber,
     performedBy,
+    performedByUserId,
     compute,
   }: {
     inventoryBatchId: number;
     type: MovementType;
+    source: MovementSource;
     notes: string | null;
     referenceNumber: string | null;
     performedBy: string;
+    performedByUserId?: number | null;
     compute: (currentQuantity: number) => { delta: number; quantityAfter: number };
   }) {
     return this.prisma.$transaction(async (tx) => {
@@ -186,12 +203,17 @@ export class StockMovementsService {
         data: {
           inventoryBatchId,
           type,
+          // WHY it moved, so the admin ledger can separate a supplier
+          // delivery, an online sale and a counter sale without reading
+          // reference-number strings.
+          source,
           delta,
           quantityBefore,
           quantityAfter,
           notes,
           referenceNumber,
           performedBy,
+          performedByUserId: performedByUserId ?? null,
         },
       });
 

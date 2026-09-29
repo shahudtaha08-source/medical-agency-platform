@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import {
+  MovementSource,
   MovementType,
   Prisma,
   ReceiptAuditAction,
@@ -1262,6 +1263,10 @@ export class StockReceiptsService {
           data: {
             inventoryBatchId,
             type: MovementType.INWARD,
+            // An approved supplier bill is the ONLY thing allowed to stamp
+            // SUPPLIER_RECEIPT, which is what separates a real delivery from a
+            // hand-keyed stock-in in the admin ledger.
+            source: MovementSource.SUPPLIER_RECEIPT,
             delta: received,
             quantityBefore,
             quantityAfter,
@@ -1273,6 +1278,7 @@ export class StockReceiptsService {
             // inventory ledger back to the purchase document.
             referenceNumber: receipt.receiptNumber,
             performedBy: actor.email,
+            performedByUserId: actor.id,
           },
         });
 

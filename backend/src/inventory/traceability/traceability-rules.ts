@@ -167,6 +167,10 @@ export interface QuantityReconciliation {
   /** Free units, from the receipt lines. Also part of `received`. */
   freeQuantity: number;
   sold: number;
+  /** How much of `sold` left through the website. Part of `sold`, never added. */
+  soldOnline: number;
+  /** How much of `sold` left through the counter. Part of `sold`, never added. */
+  soldOffline: number;
   otherIn: number;
   otherOut: number;
   /** Authoritative current on-hand (InventoryBatch.quantity). */
@@ -180,6 +184,7 @@ export function reconcile(
   paidQuantity: number,
   freeQuantity: number,
   batchQuantity: number,
+  salesByChannel: { online: number; offline: number } = { online: 0, offline: 0 },
 ): QuantityReconciliation {
   const expected =
     buckets.billReceived + buckets.otherReceived - buckets.sold - buckets.otherSold;
@@ -190,6 +195,10 @@ export function reconcile(
     paidQuantity,
     freeQuantity,
     sold: buckets.sold,
+    // The channel split is a breakdown of `sold` for reporting; the stock maths
+    // never looks at it, so it can never change `remaining`.
+    soldOnline: salesByChannel.online,
+    soldOffline: salesByChannel.offline,
     otherIn: buckets.otherReceived,
     otherOut: buckets.otherSold,
     remaining: batchQuantity,

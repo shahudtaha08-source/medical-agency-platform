@@ -12,6 +12,7 @@
     "start:prod": "node dist/src/main",
     "lint": "eslint \"{src,test}/**/*.ts\" --fix",
     "test": "jest",
+    "test:db": "jest --runInBand src/inventory/__tests__/stock-allocation.concurrency.spec.ts",
     "test:watch": "jest --watch",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "prisma:generate": "prisma generate",

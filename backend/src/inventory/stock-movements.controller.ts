@@ -63,7 +63,7 @@ export class StockMovementsController {
     @Body() dto: StockInDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.stockMovementsService.stockIn(id, dto, user.email);
+    return this.stockMovementsService.stockIn(id, dto, user.email, user.id);
   }
 
   /**
@@ -85,7 +85,7 @@ export class StockMovementsController {
     @Body() dto: StockOutDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.stockMovementsService.stockOut(id, dto, user.email);
+    return this.stockMovementsService.stockOut(id, dto, user.email, user.id);
   }
 
   /**
@@ -113,7 +113,7 @@ export class StockMovementsController {
     @Body() dto: AdjustStockDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.stockMovementsService.adjust(id, dto, user.email);
+    return this.stockMovementsService.adjust(id, dto, user.email, user.id);
   }
 
   /**

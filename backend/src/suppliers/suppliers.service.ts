@@ -3,17 +3,48 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
 import { CreateSupplierDto } from "./dto/create-supplier.dto";
 import { UpdateSupplierDto } from "./dto/update-supplier.dto";
 import { QuerySuppliersDto } from "./dto/query-suppliers.dto";
+
+/**
+ * Staff may pick a supplier when keying a bill, and the staff receipt screens
+ * disambiguate two suppliers by their GSTIN — so GSTIN stays visible to staff.
+ *
+ * The supplier's CONTACT person, phone, email and postal address are ADMIN-only
+ * (they are personal and commercial contact data, not something a cashier needs
+ * to raise a receipt). They are nulled out of the response rather than hidden
+ * behind a second endpoint, so there is exactly one supplier API and it can
+ * never be called in a way that leaks them.
+ */
+const SUPPLIER_CONTACT_FIELDS = [
+  "contactPerson",
+  "phone",
+  "email",
+  "address",
+] as const;
+
+/** Shape a supplier row for the requesting role. */
+function projectSupplier<T extends { gstin: string | null } & Record<string, any>>(
+  supplier: T,
+  role: Role,
+): T | Omit<T, (typeof SUPPLIER_CONTACT_FIELDS)[number]> {
+  if (role === Role.ADMIN) return supplier;
+  const redacted: Record<string, any> = { ...supplier };
+  for (const field of SUPPLIER_CONTACT_FIELDS) {
+    redacted[field] = null;
+  }
+  return redacted as any;
+}
 
 @Injectable()
 export class SuppliersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(query: QuerySuppliersDto) {
+  async findAll(query: QuerySuppliersDto, actor: AuthenticatedUser) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 20;
 
@@ -35,7 +66,7 @@ export class SuppliersService {
     ]);
 
     return {
-      data,
+      data: data.map((supplier) => projectSupplier(supplier, actor.role)),
       meta: {
         page,
         pageSize,
@@ -45,7 +76,7 @@ export class SuppliersService {
     };
   }
 
-  async findOne(id: number) {
+  async findOne(id: number, actor: AuthenticatedUser) {
     const supplier = await this.prisma.supplier.findUnique({
       where: { id },
       include: {
@@ -55,7 +86,7 @@ export class SuppliersService {
     if (!supplier) {
       throw new NotFoundException(`Supplier with id ${id} not found`);
     }
-    return supplier;
+    return projectSupplier(supplier, actor.role);
   }
 
   async create(dto: CreateSupplierDto) {
@@ -75,8 +106,8 @@ export class SuppliersService {
     });
   }
 
-  async update(id: number, dto: UpdateSupplierDto) {
-    await this.findOne(id); // 404 if missing
+  async update(id: number, dto: UpdateSupplierDto, actor: AuthenticatedUser) {
+    await this.findOne(id, actor); // 404 if missing
 
     if (dto.name !== undefined) {
       const conflict = await this.prisma.supplier.findFirst({
@@ -95,7 +126,7 @@ export class SuppliersService {
       include: {
         _count: { select: { inventoryBatches: true } },
       },
-    });
+    }).then((supplier) => projectSupplier(supplier, actor.role));
   }
 
   /**
@@ -108,8 +139,8 @@ export class SuppliersService {
    * We surface the batch count in the response so the caller knows how many
    * batches were de-linked, providing transparency without blocking deletion.
    */
-  async remove(id: number) {
-    const supplier = await this.findOne(id); // 404 if missing
+  async remove(id: number, actor: AuthenticatedUser) {
+    const supplier = (await this.findOne(id, actor)) as { _count: { inventoryBatches: number } }; // 404 if missing
     const batchCount = supplier._count.inventoryBatches;
 
     await this.prisma.supplier.delete({ where: { id } });

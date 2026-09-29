@@ -41,10 +41,12 @@ export function CustomerMedicineDetailDrawer({
 
             <div className="flex gap-2 mb-6">
               {item.stockStatus === "IN_STOCK" ? (
-                <Badge variant="success">In stock</Badge>
+                <Badge variant="success">
+                  In stock · {item.availableQuantity.toLocaleString("en-IN")}
+                </Badge>
               ) : (
-                /* Out-of-stock UX: clear status, no quantity, no purchase
-                   implication — the item stays browsable. */
+                /* Out-of-stock UX: clear status, no purchase implication —
+                   the item stays browsable. */
                 <Badge variant="secondary">Out of stock</Badge>
               )}
               {item.discountPercent && Number(item.discountPercent) > 0 && (
@@ -66,10 +68,12 @@ export function CustomerMedicineDetailDrawer({
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">Availability</div>
-                {/* Coarse stock state only — the exact batch quantity is
-                    internal inventory information and is never shown. */}
+                {/* Live sellable figure from GET /api/catalog — the same
+                    summed InventoryBatch.quantity the sale path honours. */}
                 <div className="text-lg font-semibold">
-                  {item.stockStatus === "IN_STOCK" ? "In stock" : "Out of stock"}
+                  {item.stockStatus === "IN_STOCK"
+                    ? `${item.availableQuantity.toLocaleString("en-IN")} in stock`
+                    : "Out of stock"}
                 </div>
               </div>
             </div>

@@ -11,6 +11,7 @@ import { ShopCatalogModule } from "./shop-catalog/shop-catalog.module";
 import { CatalogImportModule } from "./catalog-import/catalog-import.module";
 import { StockReceiptsModule } from "./stock-receipts/stock-receipts.module";
 import { TraceabilityModule } from "./inventory/traceability/traceability.module";
+import { OfflineSalesModule } from "./offline-sales/offline-sales.module";
 import { CartModule } from "./cart/cart.module";
 import { OrdersModule } from "./orders/orders.module";
 import { PaymentsModule } from "./payments/payments.module";
@@ -36,6 +37,9 @@ import configuration from "./config/configuration";
     CatalogImportModule,
     StockReceiptsModule,
     TraceabilityModule,
+    // Counter sales draw from the SAME batches as online orders, via the
+    // shared StockAllocationService that InventoryModule exports.
+    OfflineSalesModule,
     CartModule,
     OrdersModule,
     PaymentsModule,
