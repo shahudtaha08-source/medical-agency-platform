@@ -18,11 +18,10 @@ const PAGE_SIZE = 24;
 /**
  * The interactive half of /shop.
  *
- * Mounted ONLY once a session token exists (GET /api/catalog is a guarded
- * backend endpoint), which is why the hook is called unconditionally here:
- * the component itself is the auth gate, so no request is ever issued for an
- * anonymous visitor and no `enabled` flag has to be threaded through the
- * existing hook.
+ * Mounted for EVERY visitor, signed in or not, because GET /api/catalog is a
+ * public read-only endpoint. `canOrder` is the only part that needs a
+ * session: the server cart is fetched and add-to-cart is rendered solely for
+ * a signed-in CUSTOMER.
  *
  * All data comes from the live `useCustomerCatalog` hook
  * (GET /api/catalog → production shop catalog). No medicine is hardcoded.

@@ -20,8 +20,23 @@ async function bootstrap() {
       forbidNonWhitelisted: true,
     }),
   );
+  // CORS origins stay environment-driven — no deployment URL is hardcoded.
+  //
+  // CORS_ORIGIN accepts a COMMA-SEPARATED list so one running service can
+  // serve more than one known frontend origin without a code change, e.g.
+  // "http://localhost:3000,https://<netlify-site>.netlify.app". A wildcard is
+  // NOT supported here: the client sends `withCredentials` and a Bearer token,
+  // so the response must name exact origins. A Netlify deploy-preview origin
+  // is added to the list as an env var, never baked into this file.
+  const corsOrigins = (
+    config.get<string>("CORS_ORIGIN", "http://localhost:3000") ?? ""
+  )
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
   app.enableCors({
-    origin: config.get<string>("CORS_ORIGIN", "http://localhost:3000"),
+    origin: corsOrigins.length > 0 ? corsOrigins : "http://localhost:3000",
     credentials: true,
   });
 

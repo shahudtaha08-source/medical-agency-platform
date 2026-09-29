@@ -1,0 +1,18 @@
+# Netlify build configuration — frontend only.
+#
+# The repository is an npm workspace with `backend/` (NestJS API, deployed to
+# Render) and `frontend/` (this Next.js app). Netlify should build ONLY the
+# frontend, so the base directory is pinned here rather than being repeated in
+# the Netlify UI.
+#
+# Netlify detects Next.js from `frontend/package.json` and installs its Next.js
+# Runtime automatically — no plugin or dependency needs to be added.
+#
+# The API base URL is NOT configured here: set NEXT_PUBLIC_API_URL in the
+# Netlify environment (see frontend/.env.example). No deployment URL is
+# hardcoded in this file or in any component.
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = ".next"
