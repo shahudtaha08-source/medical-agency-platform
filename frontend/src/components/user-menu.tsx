@@ -12,7 +12,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuthStore } from "@/store/auth-store";
-import { clearAuthCookies } from "@/lib/auth-cookies";
 
 const ROLE_LABELS: Record<string, string> = {
   CUSTOMER: "Customer",
@@ -26,7 +25,6 @@ export function UserMenu() {
 
   function handleLogout() {
     clearAuth();
-    clearAuthCookies();
     router.push("/login");
   }
 

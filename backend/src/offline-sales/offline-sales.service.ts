@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { MovementSource, OfflineSaleStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { businessDayRange } from "../common/date/business-day";
 import {
   BatchUnavailableError,
   InsufficientStockError,
@@ -251,13 +252,8 @@ export class OfflineSalesService {
     const where: Prisma.OfflineSaleWhereInput = {};
     if (query.status) where.status = query.status;
     if (query.from || query.to) {
-      where.createdAt = {};
-      if (query.from) where.createdAt.gte = new Date(query.from);
-      if (query.to) {
-        const to = new Date(query.to);
-        to.setHours(23, 59, 59, 999);
-        where.createdAt.lte = to;
-      }
+      const createdRange = businessDayRange(query.from, query.to);
+      if (createdRange) where.createdAt = createdRange;
     }
     if (query.search) {
       const like = { contains: query.search, mode: "insensitive" as const };

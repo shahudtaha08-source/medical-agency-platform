@@ -1,9 +1,11 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
-import { PricingTaxMode, Prisma, Role } from "@prisma/client";
+import { Injectable, NotFoundException, Optional } from "@nestjs/common";
+import { NotificationEventType, NotificationReferenceType, PricingTaxMode, Prisma, Role } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
+import { NotificationsService } from "../notifications/notifications.service";
 import { calculateGstDocument, GstValidationError, type GstDocumentResult, type TaxCalculationInput } from "../gst";
 import { financialYearFor, formatInvoiceNumber } from "./invoice-numbering";
+import { businessDayRange } from "../common/date/business-day";
 import { QueryInvoicesDto } from "./dto/query-invoices.dto";
 
 type Tx = Prisma.TransactionClient;
@@ -81,10 +83,38 @@ export class InvoiceError extends Error {
  */
 @Injectable()
 export class InvoiceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Opt-in, non-blocking notification dispatch after invoice creation.
+    // @Optional() keeps unit tests that construct the service directly green.
+    @Optional() private readonly notifications?: NotificationsService,
+  ) {}
 
   async createInvoiceForOrder(orderId: number) {
-    return this.prisma.$transaction((tx) => this.buildInvoice(tx, orderId));
+    const { invoice, created } = await this.prisma.$transaction((tx) =>
+      this.buildInvoice(tx, orderId),
+    );
+
+    // Dispatch BILL_READY ONLY after the creation transaction has COMMITTED, so
+    // the notification's recipient/document lookup (which uses the root client)
+    // sees the committed invoice instead of racing an uncommitted row and being
+    // silently skipped. It is also gated on `created` so an idempotent re-read
+    // or a lost P2002 race (both of which return another call's invoice) never
+    // double-sends. The call is fire-and-forget and wrapped: a notification
+    // problem can never fail or roll back the invoice that is already committed.
+    if (created) {
+      try {
+        this.notifications?.notifyReferenceSafely(
+          NotificationReferenceType.INVOICE,
+          invoice.id,
+          NotificationEventType.BILL_READY,
+        );
+      } catch {
+        // A notification failure must never affect the committed invoice.
+      }
+    }
+
+    return invoice;
   }
 
   private async buildInvoice(tx: Tx, orderId: number) {
@@ -94,7 +124,7 @@ export class InvoiceService {
       include: { items: { orderBy: { id: "asc" } } },
     });
     if (existing) {
-      return existing;
+      return { invoice: existing, created: false };
     }
 
     // ---- 2. The order (owns the lookup) with its immutable commercial rows
@@ -200,9 +230,8 @@ export class InvoiceService {
     const { lastSequence: sequence } = await this.allocateSequence(tx, financialYear);
     const invoiceNumber = formatInvoiceNumber(financialYear, sequence);
 
-    // ---- 7. Immutable create (idempotent under concurrency) ----
     try {
-      return await tx.invoice.create({
+      const created = await tx.invoice.create({
         data: {
           orderId: order.id,
           invoiceNumber,
@@ -274,6 +303,11 @@ export class InvoiceService {
         },
         include: { items: { orderBy: { id: "asc" } } },
       });
+
+      // The committed invoice is returned to createInvoiceForOrder, which
+      // dispatches BILL_READY only AFTER this transaction commits (and only when
+      // this call actually created the row) — never here, inside the tx.
+      return { invoice: created, created: true };
     } catch (err) {
       // A concurrent duplicate for the same order lost the race — return the
       // winner's frozen invoice unchanged (idempotency under concurrency).
@@ -282,7 +316,7 @@ export class InvoiceService {
           where: { orderId: order.id },
           include: { items: { orderBy: { id: "asc" } } },
         });
-        if (winner) return winner;
+        if (winner) return { invoice: winner, created: false };
       }
       throw err;
     }
@@ -334,10 +368,8 @@ export class InvoiceService {
       where.buyerEmail = { contains: customerEmail, mode: "insensitive" };
     }
     if (fromDate || toDate) {
-      where.invoiceDate = {
-        ...(fromDate ? { gte: new Date(`${fromDate}T00:00:00.000Z`) } : {}),
-        ...(toDate ? { lte: new Date(`${toDate}T23:59:59.999Z`) } : {}),
-      };
+      const dateRange = businessDayRange(fromDate, toDate);
+      if (dateRange) where.invoiceDate = dateRange;
     }
 
     const [total, rows] = await Promise.all([
@@ -413,5 +445,26 @@ export class InvoiceService {
       where: { orderId: order.id },
       include: { items: { orderBy: { id: "asc" } } },
     });
+  }
+
+  /**
+   * STAFF/ADMIN read of the frozen stored invoice by its OWN id (register-scoped
+   * view + reprint). The invoice belongs to exactly one order forever, so this
+   * is a straight read of the stored document with its items — never
+   * recalculated, never merged with live data. Unknown id → 404.
+   *
+   * Authorization is enforced by the controller (STAFF/ADMIN only); unlike the
+   * order-scoped read there is no customer ownership branch here because a
+   * customer never reaches this route.
+   */
+  async findById(invoiceId: number) {
+    const invoice = await this.prisma.invoice.findUnique({
+      where: { id: invoiceId },
+      include: { items: { orderBy: { id: "asc" } } },
+    });
+    if (!invoice) {
+      throw new NotFoundException("Invoice not found");
+    }
+    return invoice;
   }
 }

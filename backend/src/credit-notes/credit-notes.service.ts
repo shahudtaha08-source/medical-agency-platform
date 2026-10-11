@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { PaymentProvider, PaymentStatus, PricingTaxMode, Prisma, Role } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
+import { businessDayRange } from "../common/date/business-day";
 import { financialYearFor, formatCreditNoteNumber } from "./credit-note-numbering";
 import { QueryCreditNotesDto } from "./dto/query-credit-notes.dto";
 
@@ -384,10 +385,8 @@ export class CreditNotesService {
       where.buyerEmail = { contains: customerEmail, mode: "insensitive" };
     }
     if (fromDate || toDate) {
-      where.issuedAt = {
-        ...(fromDate ? { gte: new Date(`${fromDate}T00:00:00.000Z`) } : {}),
-        ...(toDate ? { lte: new Date(`${toDate}T23:59:59.999Z`) } : {}),
-      };
+      const dateRange = businessDayRange(fromDate, toDate);
+      if (dateRange) where.issuedAt = dateRange;
     }
 
     const [total, rows] = await Promise.all([

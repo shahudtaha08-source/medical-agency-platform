@@ -3,10 +3,13 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import {
   MovementSource,
   MovementType,
+  NotificationEventType,
+  NotificationReferenceType,
   OrderStatus,
   PaymentStatus,
   Prisma,
@@ -15,6 +18,7 @@ import {
 import type { Decimal } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { OrderBillingSnapshotService } from "../order-billing-snapshot/order-billing-snapshot.service";
+import { NotificationsService } from "../notifications/notifications.service";
 import {
   BatchUnavailableError,
   InsufficientStockError,
@@ -73,6 +77,21 @@ import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
  */
 
 type Tx = Prisma.TransactionClient;
+
+/**
+ * Order status → customer notification event, dispatched (fire-and-forget)
+ * after a successful transition. PENDING is the initial state and never a
+ * target of updateStatus, so it has no entry. CANCELLED is NOT here: it is
+ * dispatched from cancelOrder() after the restoring transaction commits.
+ * SHIPPED / OUT_FOR_DELIVERY exist in the event enum for manual dispatch but
+ * have no corresponding status in this workflow.
+ */
+const STATUS_NOTIFICATION_EVENT: Partial<Record<OrderStatus, NotificationEventType>> = {
+  [OrderStatus.CONFIRMED]: NotificationEventType.ORDER_ACCEPTED,
+  [OrderStatus.PROCESSING]: NotificationEventType.PICK_AND_PACK_UPDATED,
+  [OrderStatus.READY]: NotificationEventType.READY_TO_DISPATCH,
+  [OrderStatus.COMPLETED]: NotificationEventType.DELIVERED,
+};
 
 /** A medicine-level demand from the cart (may span several batches). */
 type Demand = {
@@ -226,6 +245,11 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private readonly billingSnapshotService: OrderBillingSnapshotService,
     private readonly allocation: StockAllocationService,
+    // Opt-in, non-blocking notification dispatch. @Optional() so existing
+    // direct-construction unit tests stay valid; production DI injects the
+    // real NotificationsService. Every call is fire-and-forget and NEVER
+    // affects the order/payment outcome.
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   /**
@@ -373,6 +397,19 @@ export class OrdersService {
       where: { id: orderId },
       include: STAFF_ORDER_INCLUDE,
     });
+
+    // Fire-and-forget customer notification. Runs AFTER the conditional write
+    // committed, never inside it; a notification failure lands on the delivery
+    // ledger and can never roll back or block the status change.
+    const event = STATUS_NOTIFICATION_EVENT[status];
+    if (event) {
+      this.notifications?.notifyReferenceSafely(
+        NotificationReferenceType.ORDER,
+        orderId,
+        event,
+      );
+    }
+
     return formatOrderWithCustomer(updated!);
   }
 
@@ -501,6 +538,14 @@ export class OrdersService {
     if (!updated) {
       throw new NotFoundException("Order not found");
     }
+
+    // Fire-and-forget after the restoring transaction committed.
+    this.notifications?.notifyReferenceSafely(
+      NotificationReferenceType.ORDER,
+      orderId,
+      NotificationEventType.ORDER_CANCELLED,
+    );
+
     return formatOrderWithCustomer(updated);
   }
 

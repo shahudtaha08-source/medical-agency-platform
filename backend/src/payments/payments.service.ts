@@ -3,12 +3,23 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { OrderStatus, PaymentProvider, PaymentStatus, Prisma, Role } from "@prisma/client";
+import {
+  NotificationEventType,
+  NotificationReferenceType,
+  OrderStatus,
+  PaymentProvider,
+  PaymentStatus,
+  Prisma,
+  Role,
+} from "@prisma/client";
 import type { Decimal } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
+import { NotificationsService } from "../notifications/notifications.service";
+import { businessDayRange } from "../common/date/business-day";
 import { toPaise } from "./money";
 import { verifyPaymentSignature, verifyWebhookSignature } from "./razorpay/razorpay-signature";
 import { RazorpayGateway, type RazorpayRefund } from "./razorpay/razorpay.gateway";
@@ -174,6 +185,8 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly razorpayGateway: RazorpayGateway,
+    // Opt-in, non-blocking. @Optional() keeps existing unit tests green.
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   /**
@@ -276,10 +289,8 @@ export class PaymentsService {
     if (orderId) where.orderId = orderId;
     if (paymentId) where.id = paymentId;
     if (fromDate || toDate) {
-      where.createdAt = {
-        ...(fromDate ? { gte: new Date(`${fromDate}T00:00:00.000Z`) } : {}),
-        ...(toDate ? { lte: new Date(`${toDate}T23:59:59.999Z`) } : {}),
-      };
+      const dateRange = businessDayRange(fromDate, toDate);
+      if (dateRange) where.createdAt = dateRange;
     }
 
     const [total, rows] = await Promise.all([
@@ -376,6 +387,15 @@ export class PaymentsService {
     if (!fresh) {
       throw new NotFoundException("Payment not found");
     }
+
+    // Fire-and-forget customer notice. AFTER the SUCCEEDED write committed —
+    // never inside it, never blocking verification, never rolling it back.
+    this.notifications?.notifyReferenceSafely(
+      NotificationReferenceType.ORDER,
+      fresh.orderId,
+      NotificationEventType.PAYMENT_SUCCESSFUL,
+    );
+
     return this.withCheckout(fresh);
   }
 
@@ -622,7 +642,7 @@ export class PaymentsService {
         return { received: true, handled: false, reason: "amount-mismatch" };
       }
       const providerPaymentId = typeof entity.id === "string" ? entity.id : record.providerPaymentId;
-      await this.prisma.payment.updateMany({
+      const updated = await this.prisma.payment.updateMany({
         where: { id: record.id, status: { in: [PaymentStatus.PENDING, PaymentStatus.PROCESSING] } },
         data: {
           status: PaymentStatus.SUCCEEDED,
@@ -630,6 +650,19 @@ export class PaymentsService {
           providerPaymentId,
         },
       });
+
+      // Only the delivery that actually flipped the row to SUCCEEDED notifies —
+      // mirrors verify(). A replayed/duplicate payment.captured (count === 0,
+      // already SUCCEEDED) is idempotent and must NOT emit a second
+      // PAYMENT_SUCCESSFUL notice.
+      if (updated.count === 1) {
+        this.notifications?.notifyReferenceSafely(
+          NotificationReferenceType.ORDER,
+          record.orderId,
+          NotificationEventType.PAYMENT_SUCCESSFUL,
+        );
+      }
+
       return { received: true, handled: true, event: event.event };
     }
 

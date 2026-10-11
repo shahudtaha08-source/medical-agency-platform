@@ -12,7 +12,6 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuthStore } from "@/store/auth-store";
 import { registerApi } from "@/services/auth.service";
-import { writeAuthCookies } from "@/lib/auth-cookies";
 
 const registerSchema = z.object({
   fullName: z.string().min(2, "Full name must be at least 2 characters").max(100),
@@ -48,7 +47,6 @@ export default function RegisterPage() {
         phone: values.phone || undefined,
       });
       setAuth(accessToken, user);
-      writeAuthCookies(accessToken, user.role);
       // Registration always creates CUSTOMER
       router.push("/customer/dashboard");
     } catch (err: unknown) {

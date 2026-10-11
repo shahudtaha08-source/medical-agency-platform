@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
-import { BusinessProfile, GSTRegistrationStatus, PricingTaxMode } from "@prisma/client";
+import { BusinessProfile, GSTRegistrationStatus, InvoicePrintFormat, PricingTaxMode } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { UpdateBusinessProfileDto } from "./dto/update-business-profile.dto";
 
@@ -113,6 +113,8 @@ export class BusinessProfileService {
       pricingTaxMode: PricingTaxMode.PENDING,
       b2bEnabled: null,
       eInvoicingEnabled: null,
+      // A4 is the safe display default; it never affects a frozen document.
+      invoicePrintFormat: InvoicePrintFormat.A4,
     };
   }
 }

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { clearAuthCookies } from "@/lib/auth-cookies";
 
 export const apiClient = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api",
@@ -37,6 +38,12 @@ apiClient.interceptors.request.use((config) => {
 /**
  * Response interceptor — on 401 clear auth and redirect to login so stale
  * tokens don't leave users stuck on a white screen.
+ *
+ * Clearing BOTH the persisted store AND the middleware cookies is what keeps a
+ * single identity: if only localStorage were cleared, middleware would still
+ * read the stale `auth_role`/`auth_token` cookies and keep letting the request
+ * through into a portal the app no longer has a user for — the cookie and the
+ * store would disagree about who is signed in.
  */
 apiClient.interceptors.response.use(
   (response) => response,
@@ -47,6 +54,7 @@ apiClient.interceptors.response.use(
       } catch {
         // ignore
       }
+      clearAuthCookies();
       // Use window.location so this works outside React component context
       if (!window.location.pathname.startsWith("/login")) {
         window.location.href = "/login";

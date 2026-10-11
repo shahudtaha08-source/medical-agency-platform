@@ -121,3 +121,47 @@ export interface InvoiceRegisterResponse {
   data: InvoiceRegisterItem[];
   meta: RegisterMeta;
 }
+
+/**
+ * Unified document register (Phase 1.2 — GET /api/invoices/unified).
+ *
+ * One date-ordered timeline over the three immutable ledgers. `direction` /
+ * `counterpartyRole` say explicitly who is who, so the UI never guesses.
+ * `amount` may be null (a supplier bill with no stored total) and is NEVER
+ * rendered as a fabricated ₹0.00.
+ */
+export type UnifiedRegisterSource = "ONLINE" | "OFFLINE" | "PURCHASE";
+export type UnifiedRegisterDirection = "SALE" | "PURCHASE";
+export type UnifiedCounterpartyRole = "BUYER" | "SUPPLIER";
+
+export interface UnifiedRegisterCounterparty {
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  gstin: string | null;
+}
+
+export interface UnifiedInvoiceRegisterItem {
+  source: UnifiedRegisterSource;
+  direction: UnifiedRegisterDirection;
+  counterpartyRole: UnifiedCounterpartyRole;
+  id: number;
+  documentNumber: string;
+  documentDate: string;
+  counterparty: UnifiedRegisterCounterparty;
+  amount: string | null;
+  currency: string;
+  status: string;
+}
+
+/** Query params for the unified STAFF/ADMIN document register. */
+export interface UnifiedInvoiceRegisterQuery extends RegisterQueryBase {
+  source?: UnifiedRegisterSource;
+  search?: string;
+}
+
+/** GET /api/invoices/unified response (`data` + `meta`). */
+export interface UnifiedInvoiceRegisterResponse {
+  data: UnifiedInvoiceRegisterItem[];
+  meta: RegisterMeta;
+}

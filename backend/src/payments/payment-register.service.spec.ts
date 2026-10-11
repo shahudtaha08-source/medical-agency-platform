@@ -142,15 +142,15 @@ describe("PaymentsService.findAllRegister — filters", () => {
     expect(byId.data[0].paymentId).toBe(3);
   });
 
-  it("filters by creation-date range with proper DateTime boundaries", async () => {
+  it("filters by creation-date range with inclusive IST business-day boundaries", async () => {
     const { service, prisma } = buildEnv(ROWS);
     const result = await service.findAllRegister({ fromDate: "2026-09-05", toDate: "2026-09-15" });
     expect(result.data).toHaveLength(1);
     expect(result.data[0].paymentId).toBe(2);
 
     const where = prisma.payment.findMany.mock.calls.at(-1)![0].where.createdAt;
-    expect(where.gte).toEqual(new Date("2026-09-05T00:00:00.000Z"));
-    expect(where.lte).toEqual(new Date("2026-09-15T23:59:59.999Z"));
+    expect(where.gte).toEqual(new Date("2026-09-04T18:30:00.000Z"));
+    expect(where.lte).toEqual(new Date("2026-09-15T18:29:59.999Z"));
   });
 
   it("count respects the same where as findMany", async () => {

@@ -85,4 +85,16 @@ export class InvoicePdfService {
     const output = await renderFinancialPdf(buildInvoicePdfData(toPdfInvoice(invoice)));
     return { buffer: output.buffer, fileFragment: output.fileFragment };
   }
+
+  /**
+   * Render the frozen invoice PDF by its own id — the register-scoped retrieve /
+   * reprint path (STAFF/ADMIN only; the controller enforces that). Delegates the
+   * existence check to InvoiceService.findById (404 when absent) and renders the
+   * SAME frozen data as the order-scoped path — nothing is recalculated.
+   */
+  async renderById(invoiceId: number): Promise<{ buffer: Buffer; fileFragment: string }> {
+    const invoice = await this.invoiceService.findById(invoiceId);
+    const output = await renderFinancialPdf(buildInvoicePdfData(toPdfInvoice(invoice)));
+    return { buffer: output.buffer, fileFragment: output.fileFragment };
+  }
 }

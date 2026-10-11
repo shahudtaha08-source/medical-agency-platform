@@ -5,7 +5,7 @@
   ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
-import { PaymentProvider, PaymentStatus, Prisma, Role } from "@prisma/client";
+import { NotificationEventType, NotificationReferenceType, PaymentProvider, PaymentStatus, Prisma, Role } from "@prisma/client";
 import { createHmac } from "crypto";
 import { plainToInstance } from "class-transformer";
 import { validate } from "class-validator";
@@ -66,6 +66,7 @@ function buildEnv(overrides?: {
     | { found: false; reason: "none" | "mismatch" }
   >;
   config?: Record<string, string>;
+  notifications?: { notifyReferenceSafely: jest.Mock };
 }) {
   const configMap = overrides?.config ?? {
     "razorpay.keyId": KEY_ID,
@@ -196,8 +197,10 @@ function buildEnv(overrides?: {
     return row ? [{ id: row.id, status: row.status }] : [];
   });
 
-  const service = new PaymentsService(prisma as any, config as any, gateway as any);
-  return { service, prisma, gateway, config };
+  const notifications =
+    overrides?.notifications ?? { notifyReferenceSafely: jest.fn() };
+  const service = new PaymentsService(prisma as any, config as any, gateway as any, notifications as any);
+  return { service, prisma, gateway, config, notifications };
 }
 
 function seedPayment(
@@ -1031,6 +1034,37 @@ describe("PaymentsService â€” webhook (POST /api/payments/webhook/razorpay)
     expect(env.prisma.inventoryBatch.update).not.toHaveBeenCalled();
     expect(env.prisma.stockMovement.create).not.toHaveBeenCalled();
     expect(env.prisma.order.update).not.toHaveBeenCalled();
+  });
+
+  it("notifies PAYMENT_SUCCESSFUL exactly once for the winning capture - never on a replayed duplicate delivery", async () => {
+    const notify = jest.fn();
+    const env = buildEnv({ notifications: { notifyReferenceSafely: notify } });
+    seedPayment(env, { provider: PaymentProvider.RAZORPAY, providerOrderId: rzOrder, status: PaymentStatus.PENDING });
+    const body = JSON.stringify({ event: "payment.captured", payload: { payment: capturedEntity(rzPay, rzOrder, 18000) } });
+    const sig = webhookSign(body);
+
+    await env.service.handleWebhook(Buffer.from(body), sig);
+    await env.service.handleWebhook(Buffer.from(body), sig);
+
+    expect(env.prisma.__fixtures.payments[0].status).toBe(PaymentStatus.SUCCEEDED);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(
+      NotificationReferenceType.ORDER,
+      1,
+      NotificationEventType.PAYMENT_SUCCESSFUL,
+    );
+  });
+
+  it("does NOT notify when a captured event finds an already-SUCCEEDED payment (late/replayed delivery)", async () => {
+    const notify = jest.fn();
+    const env = buildEnv({ notifications: { notifyReferenceSafely: notify } });
+    seedPayment(env, { provider: PaymentProvider.RAZORPAY, providerOrderId: rzOrder, status: PaymentStatus.SUCCEEDED, providerPaymentId: rzPay });
+    const body = JSON.stringify({ event: "payment.captured", payload: { payment: capturedEntity(rzPay, rzOrder, 18000) } });
+
+    await env.service.handleWebhook(Buffer.from(body), webhookSign(body));
+
+    expect(env.prisma.__fixtures.payments[0].status).toBe(PaymentStatus.SUCCEEDED);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("leaves an already-SUCCEEDED payment untouched on a replayed captured event (out-of-order safe)", async () => {

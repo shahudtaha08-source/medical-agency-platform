@@ -3,6 +3,7 @@ import { OrdersController } from "./orders.controller";
 import { OrdersService } from "./orders.service";
 import { OrderBillingSnapshotModule } from "../order-billing-snapshot/order-billing-snapshot.module";
 import { InventoryModule } from "../inventory/inventory.module";
+import { NotificationsModule } from "../notifications/notifications.module";
 
 /**
  * Orders module (Phase 3.3 foundation + Phase 3.5A role-aware reads +
@@ -18,9 +19,14 @@ import { InventoryModule } from "../inventory/inventory.module";
  * counter-sale flow uses. This import is what makes "online and offline share
  * one inventory balance" enforced by the module graph instead of by
  * discipline.
+ *
+ * NotificationsModule is imported so status transitions and cancellation can
+ * dispatch customer notices through the delivery-attempt ledger. The service
+ * is injected as @Optional() and every call is fire-and-forget, so a
+ * notification problem can never block or roll back an order operation.
  */
 @Module({
-  imports: [OrderBillingSnapshotModule, InventoryModule],
+  imports: [OrderBillingSnapshotModule, InventoryModule, NotificationsModule],
   controllers: [OrdersController],
   providers: [OrdersService],
 })

@@ -154,15 +154,15 @@ describe("CreditNotesService.findAllRegister — filters (frozen stored columns)
     expect(result.data[0].buyerEmail).toBe("alice@example.com");
   });
 
-  it("filters by issue-date range with proper DateTime boundaries", async () => {
+  it("filters by issue-date range with inclusive IST business-day boundaries", async () => {
     const { service, prisma } = buildEnv(ROWS);
     const result = await service.findAllRegister({ fromDate: "2026-09-08", toDate: "2026-09-12" });
     expect(result.data).toHaveLength(1);
     expect(result.data[0].id).toBe(2);
 
     const where = prisma.creditNote.findMany.mock.calls.at(-1)![0].where.issuedAt;
-    expect(where.gte).toEqual(new Date("2026-09-08T00:00:00.000Z"));
-    expect(where.lte).toEqual(new Date("2026-09-12T23:59:59.999Z"));
+    expect(where.gte).toEqual(new Date("2026-09-07T18:30:00.000Z"));
+    expect(where.lte).toEqual(new Date("2026-09-12T18:29:59.999Z"));
   });
 
   it("count respects the same where as findMany", async () => {

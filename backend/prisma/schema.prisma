@@ -1044,6 +1044,17 @@ enum PricingTaxMode {
   EXCLUSIVE
 }
 
+// Print format preference for bills/invoices. This is a DISPLAY/printing
+// preference only — it never affects the frozen invoice document or any tax
+// value. A4 is the safe default when nothing has been chosen yet. THERMAL_80
+// is the 80mm receipt roll; DOT_MATRIX is the continuous-stationery format
+// used by impact printers.
+enum InvoicePrintFormat {
+  A4
+  THERMAL_80
+  DOT_MATRIX
+}
+
 model BusinessProfile {
   id                    Int                  @id
   legalName             String?              @map("legal_name")
@@ -1062,6 +1073,10 @@ model BusinessProfile {
   pricingTaxMode        PricingTaxMode        @default(PENDING) @map("pricing_tax_mode")
   b2bEnabled            Boolean?              @map("b2b_enabled")
   eInvoicingEnabled     Boolean?              @map("e_invoicing_enabled")
+  // Default print format for bills/invoices. Display preference only; it never
+  // changes the frozen invoice or any stored amount. Defaults to A4 so a shop
+  // that never chooses still gets a sane, full-page bill.
+  invoicePrintFormat    InvoicePrintFormat     @default(A4) @map("invoice_print_format")
   createdAt             DateTime              @default(now()) @map("created_at")
   updatedAt             DateTime              @updatedAt @map("updated_at")
 
@@ -1550,4 +1565,84 @@ model StockReceiptSequence {
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@map("stock_receipt_sequences")
+}
+
+// ============================================================
+// Notifications — delivery-attempt ledger.
+//
+// THE PURPOSE: record every attempt to notify a party about an order/bill
+// lifecycle event across Email / WhatsApp / SMS — and record the HONEST
+// outcome of that attempt. There is deliberately NO "delivered" state here,
+// because this platform has no delivery-receipt integration: an attempt that
+// the provider accepted is SENT (accepted by the provider), and an attempt to
+// an unconfigured channel is NOT_CONFIGURED. Nothing is ever fabricated as
+// delivered, and no attempt is silently dropped.
+//
+// NON-BLOCKING: notification dispatch NEVER fails the business operation that
+// raised it. Order creation, status changes, payments and invoice generation
+// all complete regardless of whether a channel is configured or the provider
+// errors; the failure lives on this row, not in the caller's transaction.
+//
+// referenceType/referenceId is a plain historical locator (no FK) so a
+// notification about a document remains readable even if the document row is
+// later removed. Recipient is the frozen destination (email address or phone
+// number) exactly as used for the attempt.
+// ============================================================
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+  SMS
+}
+
+enum NotificationEventType {
+  ORDER_ACCEPTED
+  PAYMENT_SUCCESSFUL
+  PICK_AND_PACK_UPDATED
+  READY_TO_DISPATCH
+  SHIPPED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  ORDER_CANCELLED
+  BILL_READY
+}
+
+enum NotificationReferenceType {
+  ORDER
+  INVOICE
+  OFFLINE_SALE
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  NOT_CONFIGURED
+}
+
+model NotificationRecord {
+  id            Int                       @id @default(autoincrement())
+  eventType     NotificationEventType     @map("event_type")
+  channel       NotificationChannel
+  status        NotificationStatus
+  referenceType NotificationReferenceType @map("reference_type")
+  referenceId   Int                       @map("reference_id")
+  recipient     String
+  subject       String?
+  message       String
+  // Set ONLY when the provider accepted the attempt (status SENT). null for
+  // FAILED / NOT_CONFIGURED / PENDING.
+  sentAt        DateTime?                 @map("sent_at")
+  // Honest, human-readable failure/omission reason. For NOT_CONFIGURED this
+  // names the missing configuration key(s); for FAILED it is the provider's
+  // error message. Never contains credentials.
+  providerError String?                   @map("provider_error")
+  createdAt     DateTime                  @default(now()) @map("created_at")
+  updatedAt     DateTime                  @updatedAt @map("updated_at")
+
+  @@index([eventType])
+  @@index([channel, status])
+  @@index([referenceType, referenceId])
+  @@index([createdAt])
+  @@map("notification_records")
 }

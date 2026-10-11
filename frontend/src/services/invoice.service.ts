@@ -1,5 +1,11 @@
 import { apiClient } from "./api-client";
-import type { Invoice, InvoiceRegisterQuery, InvoiceRegisterResponse } from "@/types/invoice";
+import type {
+  Invoice,
+  InvoiceRegisterQuery,
+  InvoiceRegisterResponse,
+  UnifiedInvoiceRegisterQuery,
+  UnifiedInvoiceRegisterResponse,
+} from "@/types/invoice";
 
 /**
  * Order GST Invoice API (Phase 5.7).
@@ -42,4 +48,44 @@ export function invoiceRegisterError(err: unknown): string {
   if (status === 401) return "Your session has expired. Please sign in again.";
   if (status === 403) return "The invoice register is only available to staff or admin accounts.";
   return "Could not load the invoice register. Please try again.";
+}
+
+/**
+ * GET /api/invoices/unified — the STAFF/ADMIN combined document register
+ * (Phase 1.2). READ-ONLY; one date-ordered timeline over online invoices,
+ * counter sales and supplier bills. CUSTOMER → 403, unauthenticated → 401.
+ */
+export async function fetchUnifiedInvoiceRegister(
+  query: UnifiedInvoiceRegisterQuery,
+): Promise<UnifiedInvoiceRegisterResponse> {
+  const { data } = await apiClient.get<UnifiedInvoiceRegisterResponse>("/invoices/unified", {
+    params: query,
+  });
+  return data;
+}
+
+/**
+ * GET /api/invoices/:id — one frozen invoice (header + line items), by its own
+ * id (Phase 1.3). READ-ONLY; STAFF/ADMIN only. Used for the print/reprint view.
+ */
+export async function fetchInvoiceById(id: number): Promise<Invoice> {
+  const { data } = await apiClient.get<Invoice>(`/invoices/${id}`);
+  return data;
+}
+
+/** Human-safe message for a single-invoice read error (never leaks details). */
+export function invoiceByIdError(err: unknown): string {
+  const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
+  if (status === 401) return "Your session has expired. Please sign in again.";
+  if (status === 403) return "This invoice is only available to staff or admin accounts.";
+  if (status === 404) return "That invoice could not be found.";
+  return "Could not load the invoice. Please try again.";
+}
+
+/** Human-safe message for the unified register (same wording as the register). */
+export function unifiedRegisterError(err: unknown): string {
+  const status = (err as { response?: { status?: number } } | undefined)?.response?.status;
+  if (status === 401) return "Your session has expired. Please sign in again.";
+  if (status === 403) return "The document register is only available to staff or admin accounts.";
+  return "Could not load the document register. Please try again.";
 }

@@ -1,5 +1,5 @@
-import { InvoiceRegister } from "@/components/invoices/invoice-register";
+import { InvoicesWorkspace } from "@/components/invoices/invoices-workspace";
 
 export default function StaffInvoicesPage() {
-  return <InvoiceRegister basePath="/staff/orders" />;
+  return <InvoicesWorkspace basePath="/staff/orders" />;
 }

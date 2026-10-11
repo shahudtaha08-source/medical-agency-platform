@@ -1,10 +1,11 @@
 import { NotFoundException } from "@nestjs/common";
-import { Prisma, Role } from "@prisma/client";
+import { NotificationEventType, NotificationReferenceType, Prisma, Role } from "@prisma/client";
 import { GstValidationError } from "../gst";
 import { InvoiceError, InvoiceService } from "./invoice.service";
 import { financialYearFor } from "./invoice-numbering";
 import type { PrismaService } from "../prisma/prisma.service";
 import type { AuthenticatedUser } from "../auth/jwt-payload.interface";
+import type { NotificationsService } from "../notifications/notifications.service";
 
 /**
  * InvoiceService (Phase 5.7 — Immutable GST Invoice Foundation).
@@ -110,6 +111,8 @@ interface EnvOptions {
   counters?: Record<string, number>;
   /** P2002 winner injected for the concurrent-duplicate test. */
   winner?: Record<string, unknown> | null;
+  /** Notification stub. Defaults to a recording no-op. */
+  notifications?: { notifyReferenceSafely: jest.Mock };
 }
 
 function buildEnv(options: EnvOptions = {}) {
@@ -120,6 +123,17 @@ function buildEnv(options: EnvOptions = {}) {
     counters = {},
     winner = null,
   } = options;
+
+  // Records the ORDER of side effects so a test can prove the notification is
+  // dispatched only AFTER the creation transaction has committed.
+  const events: string[] = [];
+  const notifications: { notifyReferenceSafely: jest.Mock } =
+    options.notifications ??
+    {
+      notifyReferenceSafely: jest.fn(() => {
+        events.push("notify");
+      }),
+    };
 
   const accessed = new Set<string>();
   const storedInvoices = new Map<number, Record<string, unknown>>();
@@ -181,7 +195,11 @@ function buildEnv(options: EnvOptions = {}) {
   });
 
   const prisma = {
-    $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+    $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => {
+      const result = await cb(tx);
+      events.push("commit");
+      return result;
+    }),
     order: {
       // CUSTOMER read path (ownership enforced inside the query)
       findFirst: jest.fn(async ({ where }: { where: { id: number; userId: number } }) => {
@@ -194,12 +212,17 @@ function buildEnv(options: EnvOptions = {}) {
     invoice: invoiceTarget,
   };
 
-  const service = new InvoiceService(prisma as unknown as PrismaService);
+  const service = new InvoiceService(
+    prisma as unknown as PrismaService,
+    notifications as unknown as NotificationsService,
+  );
   return {
     service,
     prisma,
     tx: targets,
     accessed,
+    notifications,
+    events,
     getStored: (orderId: number) => storedInvoices.get(orderId) ?? null,
     getCreateCalls: () => invoiceTarget.create.mock.calls.length,
     getCreateData: () => createCalls[0]?.data ?? null,
@@ -699,5 +722,104 @@ describe("InvoiceService — immutability / domain isolation", () => {
     expect(env.getUpsertCalls()).toBe(0);
     expect(env.getCreateCalls()).toBe(0);
     expect(env.getCounterValues()).toEqual({});
+  });
+});
+
+describe("InvoiceService — findById (STAFF/ADMIN register read by own id)", () => {
+  it("47. returns the stored frozen invoice with items, keyed by id, in stable item order", async () => {
+    const stored = { id: 42, orderId: 7, invoiceNumber: "INV/2026-27/000042", items: [{ id: 1 }, { id: 2 }] };
+    const findUnique = jest.fn(async ({ where }: { where: { id: number } }) => (where.id === 42 ? stored : null));
+    const service = new InvoiceService({ invoice: { findUnique } } as unknown as PrismaService);
+
+    const result = await service.findById(42);
+
+    expect(result).toBe(stored);
+    expect(findUnique).toHaveBeenCalledTimes(1);
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: 42 },
+      include: { items: { orderBy: { id: "asc" } } },
+    });
+  });
+
+  it("48. unknown id → NotFoundException (no existence leak, nothing created or mutated)", async () => {
+    const findUnique = jest.fn(async () => null);
+    const service = new InvoiceService({ invoice: { findUnique } } as unknown as PrismaService);
+
+    await expect(service.findById(999)).rejects.toBeInstanceOf(NotFoundException);
+    expect(findUnique).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("InvoiceService — BILL_READY notification is dispatched AFTER commit", () => {
+  it("49. dispatches BILL_READY only once the creation transaction has committed", async () => {
+    const env = buildEnv();
+    await env.service.createInvoiceForOrder(7);
+
+    // The transaction recorded its commit before the notification fired.
+    expect(env.events).toEqual(["commit", "notify"]);
+    expect(env.notifications.notifyReferenceSafely).toHaveBeenCalledTimes(1);
+  });
+
+  it("50. dispatches against the COMMITTED invoice (INVOICE reference + the invoice's own id, never the order id)", async () => {
+    const env = buildEnv();
+    const inv = (await env.service.createInvoiceForOrder(7)) as Record<string, unknown>;
+
+    expect(env.notifications.notifyReferenceSafely).toHaveBeenCalledWith(
+      NotificationReferenceType.INVOICE,
+      inv.id,
+      NotificationEventType.BILL_READY,
+    );
+    const [, referenceId] = env.notifications.notifyReferenceSafely.mock.calls[0];
+    expect(referenceId).toBe(inv.id);
+    expect(referenceId).not.toBe(7); // the order id must never be used as the reference
+  });
+
+  it("51. dispatches NOTHING when invoice creation fails (no commit, no notification)", async () => {
+    const env = buildEnv({ seller: { pricingTaxMode: "PENDING" } });
+
+    await expect(env.service.createInvoiceForOrder(7)).rejects.toMatchObject({ code: "PENDING_TAX_MODE" });
+    expect(env.notifications.notifyReferenceSafely).not.toHaveBeenCalled();
+    expect(env.events).not.toContain("notify");
+  });
+
+  it("52. a notification failure does NOT fail or roll back a successfully created invoice", async () => {
+    const notifications = {
+      notifyReferenceSafely: jest.fn(() => {
+        throw new Error("notification blew up");
+      }),
+    };
+    const env = buildEnv({ notifications });
+
+    const inv = (await env.service.createInvoiceForOrder(7)) as Record<string, unknown>;
+
+    expect(inv.orderId).toBe(7);
+    expect(inv.invoiceNumber).toBe(`INV/${financialYearFor(new Date())}/000001`);
+    expect(env.getCreateCalls()).toBe(1);
+    expect(env.getStored(7)).not.toBeNull(); // the committed invoice survives
+    expect(notifications.notifyReferenceSafely).toHaveBeenCalledTimes(1);
+  });
+
+  it("53. an idempotent re-read does NOT dispatch a second notification (no duplicate)", async () => {
+    const env = buildEnv();
+
+    await env.service.createInvoiceForOrder(7);
+    await env.service.createInvoiceForOrder(7);
+
+    expect(env.getCreateCalls()).toBe(1);
+    expect(env.notifications.notifyReferenceSafely).toHaveBeenCalledTimes(1);
+  });
+
+  it("54. the lost P2002 race returns the winner's invoice but dispatches NO notification", async () => {
+    const winner = { id: 1, orderId: 7, invoiceNumber: "INV/2026-27/000001", items: [] };
+    const env = buildEnv({ winner });
+    const createMock = (env.tx.invoice as { create: jest.Mock }).create;
+    createMock.mockImplementationOnce(() => {
+      throw P2002;
+    });
+
+    const inv = (await env.service.createInvoiceForOrder(7)) as Record<string, unknown>;
+
+    expect(inv.orderId).toBe(7);
+    expect(env.notifications.notifyReferenceSafely).not.toHaveBeenCalled();
   });
 });

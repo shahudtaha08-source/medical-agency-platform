@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, ReceiptStatus } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
+import { businessDayEnd, businessDayRange, businessDayStart } from "../../common/date/business-day";
 import { QueryTraceabilityDto, MAX_TRACEABILITY_PAGE_SIZE } from "./dto/query-traceability.dto";
 import {
   EXPIRY_WARNING_DAYS,
@@ -183,13 +184,12 @@ export class TraceabilityService {
     }
 
     if (q.receivedFrom) {
-      parts.push(Prisma.sql`b.created_at >= ${new Date(q.receivedFrom)}`);
+      const from = businessDayStart(q.receivedFrom);
+      if (from) parts.push(Prisma.sql`b.created_at >= ${from}`);
     }
     if (q.receivedTo) {
-      const to = new Date(q.receivedTo);
-      // A date-only upper bound is inclusive of the whole day.
-      to.setHours(23, 59, 59, 999);
-      parts.push(Prisma.sql`b.created_at <= ${to}`);
+      const to = businessDayEnd(q.receivedTo);
+      if (to) parts.push(Prisma.sql`b.created_at <= ${to}`);
     }
 
     if (q.expiringWithinDays != null) {
@@ -381,12 +381,8 @@ export class TraceabilityService {
     const pageSize = this.clampPageSize(q.pageSize);
 
     const where: Prisma.StockReceiptWhereInput = { supplierId, status: ReceiptStatus.APPROVED };
-    if (q.receivedFrom) where.createdAt = { gte: new Date(q.receivedFrom) };
-    if (q.receivedTo) {
-      const to = new Date(q.receivedTo);
-      to.setHours(23, 59, 59, 999);
-      where.createdAt = { ...(where.createdAt as object), lte: to };
-    }
+    const receivedRange = businessDayRange(q.receivedFrom, q.receivedTo);
+    if (receivedRange) where.createdAt = receivedRange;
     if (q.invoiceNumber) {
       where.invoiceNumber = { contains: q.invoiceNumber, mode: "insensitive" };
     }

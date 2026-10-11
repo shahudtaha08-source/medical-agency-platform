@@ -3,6 +3,8 @@ import { InvoicesController } from "./invoices.controller";
 import { InvoicesRegisterController } from "./invoices-register.controller";
 import { InvoiceService } from "./invoice.service";
 import { InvoicePdfService } from "./invoice-pdf.service";
+import { UnifiedInvoiceRegisterService } from "./unified-invoice-register.service";
+import { NotificationsModule } from "../notifications/notifications.module";
 
 /**
  * Invoices module (Phase 5.7 — Immutable GST Invoice Foundation; Phase 5.10
@@ -21,7 +23,8 @@ import { InvoicePdfService } from "./invoice-pdf.service";
  * Phase 5.6 GST engine.
  */
 @Module({
+  imports: [NotificationsModule],
   controllers: [InvoicesController, InvoicesRegisterController],
-  providers: [InvoiceService, InvoicePdfService],
+  providers: [InvoiceService, InvoicePdfService, UnifiedInvoiceRegisterService],
 })
 export class InvoicesModule {}

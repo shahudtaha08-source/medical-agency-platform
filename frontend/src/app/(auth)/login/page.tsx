@@ -11,8 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuthStore } from "@/store/auth-store";
 import { loginApi } from "@/services/auth.service";
-import { writeAuthCookies } from "@/lib/auth-cookies";
-import type { Role } from "@/store/auth-store";
+import { dashboardPathForRole } from "@/lib/auth-identity";
 
 const loginSchema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -20,20 +19,6 @@ const loginSchema = z.object({
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
-
-/** Post-login redirect based on role — UX convenience only.
- *  Real security enforcement is middleware.ts + backend guards. */
-function getDashboardPath(role: Role): string {
-  switch (role) {
-    case "ADMIN":
-      return "/admin/dashboard";
-    case "STAFF":
-      return "/staff/dashboard";
-    case "CUSTOMER":
-    default:
-      return "/customer/dashboard";
-  }
-}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -51,8 +36,7 @@ export default function LoginPage() {
     try {
       const { accessToken, user } = await loginApi(values);
       setAuth(accessToken, user);
-      writeAuthCookies(accessToken, user.role);
-      router.push(getDashboardPath(user.role));
+      router.push(dashboardPathForRole(user.role));
     } catch (err: unknown) {
       const message =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??

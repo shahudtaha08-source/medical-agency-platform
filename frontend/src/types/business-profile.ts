@@ -11,6 +11,12 @@
 export type GSTRegistrationStatus = "PENDING" | "REGISTERED" | "NOT_REGISTERED";
 export type PricingTaxMode = "PENDING" | "INCLUSIVE" | "EXCLUSIVE";
 
+/**
+ * Preferred invoice print layout (Phase 1.4). Non-null with a server default of
+ * A4 — a real stored setting, never an assumption.
+ */
+export type InvoicePrintFormat = "A4" | "THERMAL_80" | "DOT_MATRIX";
+
 export interface BusinessProfile {
   id: number;
   legalName: string | null;
@@ -27,6 +33,7 @@ export interface BusinessProfile {
   email: string | null;
   gstRegistrationStatus: GSTRegistrationStatus;
   pricingTaxMode: PricingTaxMode;
+  invoicePrintFormat: InvoicePrintFormat;
   b2bEnabled: boolean | null;
   eInvoicingEnabled: boolean | null;
   createdAt: string;
@@ -48,6 +55,7 @@ export interface UpdateBusinessProfileInput {
   email?: string | null;
   gstRegistrationStatus?: GSTRegistrationStatus;
   pricingTaxMode?: PricingTaxMode;
+  invoicePrintFormat?: InvoicePrintFormat;
   b2bEnabled?: boolean | null;
   eInvoicingEnabled?: boolean | null;
 }

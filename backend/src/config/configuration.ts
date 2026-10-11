@@ -49,4 +49,28 @@ export default () => ({
     storageDir: process.env.STOCK_RECEIPT_STORAGE_DIR ?? "storage/stock-receipts",
     maxBytes: STOCK_RECEIPT_MAX_BYTES,
   },
+  // Notification channels. Each channel is a plain-REST adapter: the platform
+  // POSTs a stable {channel, to, from, subject, message} envelope to the URL
+  // configured here. A channel with NO url is honestly NOT_CONFIGURED — the
+  // delivery-attempt ledger records that and nothing is ever faked as sent.
+  notifications: {
+    email: {
+      url: process.env.NOTIFICATIONS_EMAIL_URL ?? "",
+      apiKey: process.env.NOTIFICATIONS_EMAIL_API_KEY ?? "",
+      from: process.env.NOTIFICATIONS_EMAIL_FROM ?? "",
+      timeoutMs: parseInt(process.env.NOTIFICATIONS_EMAIL_TIMEOUT_MS ?? "15000", 10),
+    },
+    whatsapp: {
+      url: process.env.NOTIFICATIONS_WHATSAPP_URL ?? "",
+      apiKey: process.env.NOTIFICATIONS_WHATSAPP_API_KEY ?? "",
+      from: process.env.NOTIFICATIONS_WHATSAPP_FROM ?? "",
+      timeoutMs: parseInt(process.env.NOTIFICATIONS_WHATSAPP_TIMEOUT_MS ?? "15000", 10),
+    },
+    sms: {
+      url: process.env.NOTIFICATIONS_SMS_URL ?? "",
+      apiKey: process.env.NOTIFICATIONS_SMS_API_KEY ?? "",
+      from: process.env.NOTIFICATIONS_SMS_FROM ?? "",
+      timeoutMs: parseInt(process.env.NOTIFICATIONS_SMS_TIMEOUT_MS ?? "15000", 10),
+    },
+  },
 });

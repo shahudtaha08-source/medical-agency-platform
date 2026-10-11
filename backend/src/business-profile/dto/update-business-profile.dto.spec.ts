@@ -36,8 +36,16 @@ describe("UpdateBusinessProfileDto — valid payloads", () => {
       pricingTaxMode: "EXCLUSIVE",
       b2bEnabled: true,
       eInvoicingEnabled: false,
+      invoicePrintFormat: "THERMAL_80",
     });
     expect(errs).toHaveLength(0);
+  });
+
+  it("accepts every supported invoice print format", async () => {
+    for (const invoicePrintFormat of ["A4", "THERMAL_80", "DOT_MATRIX"]) {
+      const errs = await errors({ invoicePrintFormat });
+      expect(errs).toHaveLength(0);
+    }
   });
 
   it("accepts NULL for every client-data field — the distinct UNKNOWN state", async () => {
@@ -180,6 +188,8 @@ describe("UpdateBusinessProfileDto — rejected malformed values", () => {
       { gstRegistrationStatus: "registered" },
       { pricingTaxMode: "TEN_PERCENT" },
       { pricingTaxMode: "INCLUSIVE_PLUS" },
+      { invoicePrintFormat: "A5" },
+      { invoicePrintFormat: "thermal_80" },
     ]) {
       const errs = await errors(payload);
       expect(errs.length).toBeGreaterThan(0);

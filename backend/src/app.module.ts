@@ -20,6 +20,7 @@ import { CustomerBillingProfileModule } from "./customer-billing-profile/custome
 import { OrderBillingSnapshotModule } from "./order-billing-snapshot/order-billing-snapshot.module";
 import { InvoicesModule } from "./invoices/invoices.module";
 import { CreditNotesModule } from "./credit-notes/credit-notes.module";
+import { NotificationsModule } from "./notifications/notifications.module";
 import configuration from "./config/configuration";
 
 @Module({
@@ -48,6 +49,7 @@ import configuration from "./config/configuration";
     OrderBillingSnapshotModule,
     InvoicesModule,
     CreditNotesModule,
+    NotificationsModule,
     // Remaining business modules are registered here as each is implemented.
   ],
   controllers: [AppController],

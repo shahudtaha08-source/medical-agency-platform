@@ -1,5 +1,5 @@
 import { IsBoolean, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from "class-validator";
-import { GSTRegistrationStatus, PricingTaxMode } from "@prisma/client";
+import { GSTRegistrationStatus, InvoicePrintFormat, PricingTaxMode } from "@prisma/client";
 
 /**
  * PATCH /api/business-profile — seller/shop configuration update.
@@ -119,4 +119,14 @@ export class UpdateBusinessProfileDto {
   @IsOptional()
   @IsBoolean()
   readonly eInvoicingEnabled?: boolean | null;
+
+  /**
+   * Default print format for bills/invoices — a DISPLAY preference only. It
+   * never changes a frozen invoice or any stored amount. A4 / THERMAL_80 (80mm
+   * receipt roll) / DOT_MATRIX (continuous stationery). Not nullable: the
+   * column has an A4 default, so "unset" is expressed by omitting the field.
+   */
+  @IsOptional()
+  @IsEnum(InvoicePrintFormat)
+  readonly invoicePrintFormat?: InvoicePrintFormat;
 }

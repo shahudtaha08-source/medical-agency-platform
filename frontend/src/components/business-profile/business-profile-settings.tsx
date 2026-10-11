@@ -17,6 +17,7 @@ import { useBusinessProfile, useUpdateBusinessProfile } from "@/hooks/use-busine
 import { businessProfileError } from "@/services/business-profile.service";
 import type {
   GSTRegistrationStatus,
+  InvoicePrintFormat,
   PricingTaxMode,
   UpdateBusinessProfileInput,
 } from "@/types/business-profile";
@@ -57,6 +58,12 @@ const TriStateOptions: { value: TriState; label: string }[] = [
   { value: "undecided", label: "Not decided yet" },
   { value: "yes", label: "Yes" },
   { value: "no", label: "No" },
+];
+
+const InvoicePrintFormatOptions: { value: InvoicePrintFormat; label: string }[] = [
+  { value: "A4", label: "A4 sheet" },
+  { value: "THERMAL_80", label: "80mm thermal roll" },
+  { value: "DOT_MATRIX", label: "Dot matrix (continuous)" },
 ];
 
 function TextField({
@@ -141,6 +148,7 @@ export function BusinessProfileSettings() {
     email: string;
     gstRegistrationStatus: GSTRegistrationStatus;
     pricingTaxMode: PricingTaxMode;
+    invoicePrintFormat: InvoicePrintFormat;
     b2bEnabled: TriState;
     eInvoicingEnabled: TriState;
   } | null>(null);
@@ -162,6 +170,7 @@ export function BusinessProfileSettings() {
         email: profile.email ?? "",
         gstRegistrationStatus: profile.gstRegistrationStatus,
         pricingTaxMode: profile.pricingTaxMode,
+        invoicePrintFormat: profile.invoicePrintFormat,
         b2bEnabled: booleanToTriState(profile.b2bEnabled),
         eInvoicingEnabled: booleanToTriState(profile.eInvoicingEnabled),
       });
@@ -190,6 +199,7 @@ export function BusinessProfileSettings() {
       email: s(draft.email),
       gstRegistrationStatus: draft.gstRegistrationStatus,
       pricingTaxMode: draft.pricingTaxMode,
+      invoicePrintFormat: draft.invoicePrintFormat,
       b2bEnabled: triStateToBoolean(draft.b2bEnabled),
       eInvoicingEnabled: triStateToBoolean(draft.eInvoicingEnabled),
     };
@@ -215,6 +225,9 @@ export function BusinessProfileSettings() {
       patch.gstRegistrationStatus = p.gstRegistrationStatus;
     }
     if (p.pricingTaxMode !== profile.pricingTaxMode) patch.pricingTaxMode = p.pricingTaxMode;
+    if (p.invoicePrintFormat !== profile.invoicePrintFormat) {
+      patch.invoicePrintFormat = p.invoicePrintFormat;
+    }
     if (p.b2bEnabled !== profile.b2bEnabled) patch.b2bEnabled = p.b2bEnabled;
     if (p.eInvoicingEnabled !== profile.eInvoicingEnabled) {
       patch.eInvoicingEnabled = p.eInvoicingEnabled;
@@ -439,6 +452,25 @@ export function BusinessProfileSettings() {
             value={draft.eInvoicingEnabled}
             onChange={(v) => setField("eInvoicingEnabled", v as TriState)}
             options={TriStateOptions}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Invoicing &amp; Printing</CardTitle>
+          <CardDescription className="text-xs">
+            The default layout used when printing a bill. Server default is A4; changing it only
+            affects printing, never a stored invoice&apos;s figures.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid sm:grid-cols-2 gap-4">
+          <SelectField
+            id="invoice-print-format"
+            label="Invoice Print Format"
+            value={draft.invoicePrintFormat}
+            onChange={(v) => setField("invoicePrintFormat", v as InvoicePrintFormat)}
+            options={InvoicePrintFormatOptions}
           />
         </CardContent>
       </Card>

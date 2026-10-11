@@ -149,15 +149,15 @@ describe("InvoiceService.findAllRegister — filters", () => {
     expect(result.data[0].buyerEmail).toBe("alice@example.com");
   });
 
-  it("filters by date range using proper DateTime boundaries", async () => {
+  it("filters by date range using inclusive IST business-day boundaries", async () => {
     const { service, prisma } = buildEnv(ROWS);
     const result = await service.findAllRegister({ fromDate: "2026-09-05", toDate: "2026-09-15" });
     expect(result.data).toHaveLength(1);
     expect(result.data[0].id).toBe(2);
 
     const where = prisma.invoice.findMany.mock.calls.at(-1)![0].where.invoiceDate;
-    expect(where.gte).toEqual(new Date("2026-09-05T00:00:00.000Z"));
-    expect(where.lte).toEqual(new Date("2026-09-15T23:59:59.999Z"));
+    expect(where.gte).toEqual(new Date("2026-09-04T18:30:00.000Z"));
+    expect(where.lte).toEqual(new Date("2026-09-15T18:29:59.999Z"));
   });
 
   it("count uses the exact same where as findMany (server-side totals respect filters)", async () => {
