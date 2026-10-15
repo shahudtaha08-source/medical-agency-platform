@@ -1,0 +1,149 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/**
+ * Design tokens — Shree Mayur Medical.
+ *
+ * Values are the HSL equivalents of the storefront palette defined in
+ * `storefront.css` (`.smr` block), so the ERP portals and the public brand
+ * site share one visual identity:
+ *
+ *   forest-900  #081D15   forest-700  #0F4C3A   mint accent #2FA66E
+ *   forest-800  #0C2A1F   forest-600  #17694F   cream       #F6F8F6
+ *   cream-alt   #EEF3EE   ink         #0E1A16   on-dark     #EAF3EC
+ */
+@layer base {
+  :root {
+    /* Warm off-white page / card surfaces */
+    --background: 120 13% 97%; /* #F6F8F6 */
+    --foreground: 160 30% 8%; /* #0E1A16 */
+
+    --card: 0 0% 100%;
+    --card-foreground: 160 30% 8%;
+
+    /* Deep forest green — the brand primary */
+    --primary: 162 67% 18%; /* #0F4C3A */
+    --primary-foreground: 133 27% 94%; /* #EAF3EC */
+
+    --secondary: 120 17% 94%; /* #EEF3EE */
+    --secondary-foreground: 160 30% 8%;
+
+    --muted: 120 17% 94%;
+    --muted-foreground: 140 7% 40%; /* #5F6E64 */
+
+    /* Mint / light green accent */
+    --accent: 150 42% 93%;
+    --accent-foreground: 162 67% 18%;
+
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+
+    /* Hairline borders derived from the storefront's rgba(14,26,22,.10/.16) */
+    --border: 140 5% 88%; /* #DFE2E0 */
+    --input: 140 3% 83%; /* #D1D4D2 */
+    --ring: 152 56% 42%; /* #2FA66E */
+
+    /* Rounded controls and cards */
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 157 57% 7%; /* #081D15 */
+    --foreground: 133 27% 94%; /* #EAF3EC */
+
+    --card: 158 56% 11%; /* #0C2A1F */
+    --card-foreground: 133 27% 94%;
+
+    --primary: 152 56% 45%; /* #2FA66E */
+    --primary-foreground: 158 56% 9%;
+
+    --secondary: 160 22% 17%;
+    --secondary-foreground: 133 27% 94%;
+
+    --muted: 160 22% 15%;
+    --muted-foreground: 145 10% 65%;
+
+    --accent: 160 22% 17%;
+    --accent-foreground: 152 56% 60%;
+
+    --destructive: 0 63% 40%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 160 20% 18%;
+    --input: 160 20% 18%;
+    --ring: 152 56% 45%;
+  }
+
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/**
+ * Invoice printing (Phase 2.3).
+ *
+ * When the browser prints, ONLY the invoice being printed remains visible —
+ * every other element is hidden, so no app chrome ever lands on the bill. The
+ * `.invoice-print-root` wrapper (rendered by PrintableInvoice) is normally
+ * kept off-screen on screen and promoted into the flow for print.
+ */
+.invoice-print-root {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  z-index: -1;
+}
+
+@media print {
+  body {
+    background: #fff !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .invoice-print-root,
+  .invoice-print-root * {
+    visibility: visible !important;
+  }
+  .invoice-print-root {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    z-index: auto !important;
+  }
+  .invoice-print--thermal {
+    width: 72mm !important;
+  }
+  .invoice-print--dot {
+    width: 100% !important;
+  }
+
+  /* Page geometry per layout */
+  .invoice-format--A4 {
+    page: a4;
+  }
+  .invoice-format--THERMAL_80 {
+    page: thermal80;
+  }
+  .invoice-format--DOT_MATRIX {
+    page: dotmatrix;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+@page thermal80 {
+  size: 80mm auto;
+  margin: 2mm;
+}
+@page dotmatrix {
+  size: A4;
+  margin: 10mm;
+}

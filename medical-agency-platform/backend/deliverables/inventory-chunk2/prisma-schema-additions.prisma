@@ -1,0 +1,48 @@
+// ============================================================
+// MERGE INSTRUCTIONS
+// ============================================================
+// 1. Append the `StockMovementType` enum and `StockMovement` model below
+//    into your real backend/prisma/schema.prisma.
+// 2. Add ONE line to your existing `InventoryBatch` model:
+//        movements StockMovement[]
+//    (any field name is fine — it's the back-relation Prisma requires
+//    for the `@relation` on StockMovement below to compile. If your
+//    InventoryBatch model's Postgres table isn't literally named
+//    "inventory_batches" via @@map, ignore that detail here — Prisma
+//    resolves the relation by MODEL name, not table name; the table
+//    name only matters in migration.sql, see the note there.)
+// 3. Run `npx prisma migrate dev --name add_stock_movements` locally
+//    (or apply migration.sql directly — see that file) against your
+//    real local database. NOT done here — no DB access in this workspace.
+// ============================================================
+
+enum StockMovementType {
+  IN
+  OUT
+  ADJUSTMENT
+}
+
+model StockMovement {
+  id               Int               @id @default(autoincrement())
+  inventoryBatchId Int               @map("inventory_batch_id")
+
+  // INTEGRATION POINT: this relation assumes your existing model is
+  // literally named `InventoryBatch` (per the task spec's contract).
+  // If it's named differently, update this line to match.
+  inventoryBatch   InventoryBatch    @relation(fields: [inventoryBatchId], references: [id])
+
+  movementType     StockMovementType @map("movement_type")
+  quantity         Int
+  quantityBefore   Int               @map("quantity_before")
+  quantityAfter    Int               @map("quantity_after")
+  reason           String?
+  referenceType    String?           @map("reference_type")
+  referenceId      Int?              @map("reference_id")
+  createdAt        DateTime          @default(now()) @map("created_at")
+
+  // No `updatedAt` — movements are immutable, they are never updated.
+
+  @@index([inventoryBatchId, createdAt])
+  @@index([inventoryBatchId, movementType])
+  @@map("stock_movements")
+}

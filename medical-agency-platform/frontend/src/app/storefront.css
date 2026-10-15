@@ -1,0 +1,1684 @@
+/* ============================================================
+   SHREE MAYUR MEDICAL — STOREFRONT STYLESHEET
+   ------------------------------------------------------------
+   Ported from the original Shree Mayur Medical static site
+   (style.css) into the Shree Mayur Medical Next.js frontend.
+
+   ISOLATION CONTRACT
+   - Every selector is scoped under `.smr` (the storefront root).
+   - Every class is prefixed `smr-`, every keyframe `smr-`.
+   - The only global property writes are the CSS custom properties
+     declared on `.smr` itself.
+   Result: the ERP surfaces (/login, /admin, /staff, /customer,
+   /dashboard) keep their existing Tailwind/shadcn design system
+   untouched, and no selector here can leak onto them.
+   ============================================================ */
+
+/* ---------- 1. TOKENS (scoped to the storefront root) ---------- */
+.smr {
+  /* palette */
+  --smr-bg: #f6f8f6;
+  --smr-bg-alt: #eef3ee;
+  --smr-surface: #ffffff;
+  --smr-ink-900: #0e1a16;
+  --smr-ink-600: #4a564e;
+  --smr-ink-400: #8b968e;
+  --smr-line: rgba(14, 26, 22, 0.1);
+  --smr-line-strong: rgba(14, 26, 22, 0.16);
+
+  --smr-forest-900: #081d15;
+  --smr-forest-800: #0c2a1f;
+  --smr-forest-700: #0f4c3a;
+  --smr-forest-600: #17694f;
+  --smr-accent: #2fa66e;
+  --smr-accent-soft: rgba(47, 166, 110, 0.14);
+
+  --smr-on-dark: #eaf3ec;
+  --smr-on-dark-dim: #a9c0b4;
+  --smr-on-dark-line: rgba(234, 243, 236, 0.14);
+
+  /* type */
+  --smr-display: var(--font-smm-display), "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --smr-body: var(--font-smm-body), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* motion */
+  --smr-ease: cubic-bezier(0.19, 1, 0.22, 1);
+  --smr-ease-soft: cubic-bezier(0.16, 0.84, 0.32, 1);
+
+  --smr-container: 1180px;
+
+  /* reset — scoped, never global */
+  box-sizing: border-box;
+  font-family: var(--smr-body);
+  color: var(--smr-ink-600);
+  background: var(--smr-bg);
+  font-weight: 400;
+  line-height: 1.65;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.smr *,
+.smr *::before,
+.smr *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.smr img,
+.smr svg {
+  display: block;
+  max-width: 100%;
+}
+
+.smr a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.smr button {
+  font: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: inherit;
+}
+
+.smr ul,
+.smr ol {
+  list-style: none;
+}
+
+.smr address {
+  font-style: normal;
+}
+
+.smr iframe {
+  border: 0;
+}
+
+.smr ::selection {
+  background: rgba(47, 166, 110, 0.25);
+  color: var(--smr-ink-900);
+}
+
+.smr :focus-visible {
+  outline: 2px solid var(--smr-accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* ---------- 2. TYPOGRAPHY ---------- */
+.smr h1,
+.smr h2,
+.smr h3,
+.smr h4 {
+  font-family: var(--smr-display);
+  color: var(--smr-ink-900);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.smr-eyebrow {
+  font-family: var(--smr-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--smr-forest-600);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.smr-eyebrow::before {
+  content: "";
+  width: 22px;
+  height: 2px;
+  background: var(--smr-accent);
+}
+
+.smr-eyebrow-light {
+  color: var(--smr-on-dark-dim);
+}
+
+.smr-section-title {
+  /* Applied to a Reveal <div> rather than an <h2>, so the display font
+     treatment is declared here rather than inherited from the h1–h4 rule. */
+  font-family: var(--smr-display);
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+  color: var(--smr-ink-900);
+  margin-bottom: 22px;
+  max-width: 16ch;
+}
+
+.smr-title-light {
+  color: var(--smr-on-dark);
+}
+
+/* ---------- 3. LAYOUT ---------- */
+.smr-section-inner {
+  max-width: var(--smr-container);
+  margin: 0 auto;
+  padding: 0 6vw;
+  position: relative;
+}
+
+.smr-skip-link {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  z-index: 999;
+  background: var(--smr-forest-700);
+  color: #fff;
+  padding: 12px 20px;
+  border-radius: 0 0 8px 0;
+}
+
+.smr-skip-link:focus {
+  left: 0;
+}
+
+/* ---------- 4. NAVIGATION ---------- */
+.smr-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  padding: 22px 0;
+  transition: padding 0.4s var(--smr-ease-soft), background 0.4s var(--smr-ease-soft),
+    border-color 0.4s var(--smr-ease-soft), box-shadow 0.4s var(--smr-ease-soft);
+}
+
+.smr-nav-inner {
+  max-width: var(--smr-container);
+  margin: 0 auto;
+  padding: 0 6vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.smr-nav-brand {
+  font-family: var(--smr-display);
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  color: var(--smr-ink-900);
+  white-space: nowrap;
+}
+
+.smr-nav.is-scrolled {
+  padding: 14px 0;
+  background: rgba(246, 248, 246, 0.82);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border-bottom: 1px solid var(--smr-line);
+  box-shadow: 0 8px 30px rgba(14, 26, 22, 0.05);
+}
+
+/* The nav floats over the dark hero band until the user scrolls. */
+.smr-nav:not(.is-scrolled) .smr-nav-brand {
+  color: var(--smr-on-dark);
+}
+
+.smr-nav:not(.is-scrolled) .smr-nav-links a {
+  color: var(--smr-on-dark-dim);
+}
+
+.smr-nav:not(.is-scrolled) .smr-nav-toggle span {
+  background: var(--smr-on-dark);
+}
+
+.smr-nav-links {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.smr-nav-links a {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--smr-ink-600);
+  padding: 9px 15px;
+  border-radius: 999px;
+  position: relative;
+  transition: color 0.3s var(--smr-ease-soft);
+}
+
+.smr-nav-links a::after {
+  content: "";
+  position: absolute;
+  left: 15px;
+  right: 15px;
+  bottom: 5px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.35s var(--smr-ease-soft);
+  opacity: 0.5;
+}
+
+.smr-nav-links a:hover::after {
+  transform: scaleX(1);
+}
+
+.smr-nav-links a:hover {
+  color: var(--smr-forest-700);
+}
+
+.smr-nav:not(.is-scrolled) .smr-nav-links a:hover {
+  color: var(--smr-on-dark);
+}
+
+.smr-nav-cta {
+  margin-left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--smr-display);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 20px;
+  border-radius: 2px;
+  background: var(--smr-accent);
+  color: #06140e;
+  box-shadow: 0 8px 24px rgba(47, 166, 110, 0.26);
+  transition: background 0.3s var(--smr-ease-soft), transform 0.3s var(--smr-ease-soft);
+  white-space: nowrap;
+}
+
+.smr-nav-cta:hover {
+  background: #38b87c;
+  transform: translateY(-1px);
+}
+
+.smr-nav-toggle {
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+}
+
+.smr-nav-toggle span {
+  width: 18px;
+  height: 1.5px;
+  background: var(--smr-ink-900);
+  transition: all 0.3s var(--smr-ease-soft);
+}
+
+.smr-mobile-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+  background: var(--smr-forest-900);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 8vh 8vw;
+  overflow-y: auto;
+  transform: translateY(-100%);
+  transition: transform 0.5s var(--smr-ease-soft);
+  visibility: hidden;
+}
+
+.smr-mobile-menu.open {
+  transform: translateY(0);
+  visibility: visible;
+}
+
+.smr-mobile-menu a {
+  font-family: var(--smr-display);
+  font-size: clamp(1.8rem, 8vw, 3.2rem);
+  font-weight: 700;
+  color: var(--smr-on-dark);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--smr-on-dark-line);
+}
+
+.smr-mobile-menu-footer {
+  margin-top: 30px;
+}
+
+.smr-mm-call {
+  color: var(--smr-accent) !important;
+  border-bottom: none !important;
+  font-size: clamp(1.2rem, 5vw, 2rem) !important;
+}
+
+/* ---------- 5. HERO ---------- */
+.smr-hero {
+  min-height: 100svh;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: linear-gradient(160deg, var(--smr-forest-900) 0%, var(--smr-forest-800) 55%, #081712 100%);
+  padding: 140px 0 90px;
+  perspective: 1400px;
+}
+
+.smr-hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.smr-hero-grid {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(234, 243, 236, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(234, 243, 236, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 65% 55% at 50% 35%, black 0%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 65% 55% at 50% 35%, black 0%, transparent 78%);
+}
+
+.smr-hero-glow {
+  position: absolute;
+  top: -10%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 900px;
+  height: 700px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(47, 166, 110, 0.16), transparent 68%);
+  filter: blur(10px);
+}
+
+.smr-hero-noise {
+  position: absolute;
+  inset: 0;
+  opacity: 0.04;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.smr-hero-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  transform-style: preserve-3d;
+  transition: transform 0.1s linear;
+}
+
+.smr-shelf-layer {
+  position: absolute;
+  left: 50%;
+  width: 120%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--smr-on-dark-line) 30%,
+    var(--smr-on-dark-line) 70%,
+    transparent
+  );
+  transform: translateX(-50%) rotateX(78deg);
+}
+
+.smr-shelf-back {
+  top: 20%;
+  transform: translateX(-50%) translateZ(-160px) rotateX(78deg);
+  opacity: 0.5;
+}
+
+.smr-shelf-mid {
+  top: 68%;
+  transform: translateX(-50%) translateZ(-80px) rotateX(78deg);
+  opacity: 0.7;
+}
+
+.smr-float-obj {
+  position: absolute;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.smr-obj-capsule {
+  top: 24%;
+  left: 20%;
+  width: 86px;
+  height: 34px;
+  border-radius: 999px;
+  background: linear-gradient(120deg, rgba(47, 166, 110, 0.55), rgba(47, 166, 110, 0.05) 55%);
+  border: 1px solid rgba(234, 243, 236, 0.16);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+}
+
+.smr-obj-capsule::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.22), transparent 40%);
+}
+
+.smr-obj-cross {
+  top: 62%;
+  left: 78%;
+  width: 44px;
+  height: 44px;
+}
+
+.smr-obj-cross span {
+  position: absolute;
+  background: rgba(234, 243, 236, 0.5);
+  border-radius: 3px;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.3);
+}
+
+.smr-obj-cross span:first-child {
+  top: 0;
+  left: 40%;
+  width: 20%;
+  height: 100%;
+}
+
+.smr-obj-cross span:last-child {
+  top: 40%;
+  left: 0;
+  width: 100%;
+  height: 20%;
+}
+
+.smr-obj-drop {
+  top: 16%;
+  left: 74%;
+  width: 46px;
+  height: 58px;
+  background: radial-gradient(circle at 50% 35%, rgba(47, 166, 110, 0.5), rgba(47, 166, 110, 0.08) 70%);
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  transform: rotate(180deg);
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.3);
+}
+
+.smr-obj-ring {
+  top: 74%;
+  left: 30%;
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(234, 243, 236, 0.25);
+}
+
+.smr-obj-tablet {
+  top: 42%;
+  left: 88%;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(140deg, rgba(234, 243, 236, 0.5), rgba(234, 243, 236, 0.08));
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+}
+
+.smr-hero-content {
+  position: relative;
+  z-index: 2;
+  max-width: var(--smr-container);
+  margin: 0 auto;
+  padding: 0 6vw;
+  width: 100%;
+}
+
+.smr-hero-label {
+  font-family: var(--smr-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--smr-accent);
+  margin-bottom: 26px;
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+.smr-hero-title {
+  margin-bottom: 26px;
+}
+
+.smr-line-mask {
+  display: block;
+  overflow: hidden;
+}
+
+.smr-line-inner {
+  display: block;
+  font-size: clamp(3rem, 9vw, 6.6rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--smr-on-dark);
+  opacity: 0;
+  transform: translateY(100%);
+}
+
+.smr-hero-sub {
+  font-size: clamp(1rem, 1.6vw, 1.2rem);
+  color: var(--smr-on-dark-dim);
+  font-weight: 300;
+  max-width: 46ch;
+  margin-bottom: 42px;
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+.smr-hero-ctas {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+.smr-scroll-indicator {
+  position: absolute;
+  bottom: 40px;
+  left: 6vw;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  opacity: 0;
+}
+
+.smr-scroll-indicator span {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--smr-on-dark-dim);
+}
+
+.smr-scroll-line {
+  width: 46px;
+  height: 1px;
+  background: var(--smr-on-dark-line);
+  position: relative;
+  overflow: hidden;
+}
+
+.smr-scroll-line::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -46px;
+  width: 46px;
+  height: 100%;
+  background: var(--smr-accent);
+  animation: smr-scroll-run 2s ease-in-out infinite;
+}
+
+@keyframes smr-scroll-run {
+  0% {
+    left: -46px;
+  }
+  100% {
+    left: 46px;
+  }
+}
+
+/* ---------- 6. ABOUT ---------- */
+.smr-about {
+  padding: 140px 0;
+  background: var(--smr-bg);
+}
+
+.smr-about-grid {
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr;
+  gap: 60px;
+}
+
+.smr-about-copy p {
+  max-width: 56ch;
+  margin-bottom: 20px;
+}
+
+.smr-about-marks {
+  display: flex;
+  gap: 40px;
+  margin-top: 34px;
+  padding-top: 28px;
+  border-top: 1px solid var(--smr-line);
+  flex-wrap: wrap;
+}
+
+.smr-mark {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.smr-mark-label {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--smr-ink-400);
+  font-weight: 600;
+}
+
+.smr-mark-value {
+  font-family: var(--smr-display);
+  font-weight: 700;
+  color: var(--smr-ink-900);
+  font-size: 15px;
+}
+
+/* ---------- 7. SERVICES ---------- */
+.smr-services {
+  padding: 140px 0;
+  background: var(--smr-bg-alt);
+}
+
+.smr-service-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+  margin-top: 46px;
+}
+
+.smr-service-card {
+  position: relative;
+  background: var(--smr-surface);
+  border: 1px solid var(--smr-line);
+  border-radius: 4px;
+  padding: 36px 30px;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: box-shadow 0.4s var(--smr-ease-soft), border-color 0.4s var(--smr-ease-soft);
+}
+
+.smr-service-card:hover {
+  box-shadow: 0 24px 50px rgba(14, 26, 22, 0.09);
+  border-color: var(--smr-line-strong);
+}
+
+.smr-service-index {
+  font-family: var(--smr-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--smr-ink-400);
+  margin-bottom: 26px;
+}
+
+.smr-service-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 3px;
+  margin-bottom: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--smr-accent-soft);
+  color: var(--smr-forest-700);
+  transition: transform 0.4s var(--smr-ease-soft), background 0.4s var(--smr-ease-soft);
+}
+
+.smr-service-card:hover .smr-service-icon {
+  background: var(--smr-forest-700);
+  color: var(--smr-on-dark);
+  transform: translateZ(20px) rotate(-4deg);
+}
+
+.smr-service-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.smr-service-card h3 {
+  font-size: 1.08rem;
+  margin-bottom: 10px;
+  transition: transform 0.4s var(--smr-ease-soft);
+}
+
+.smr-service-card:hover h3 {
+  transform: translateZ(10px);
+}
+
+.smr-service-card p {
+  font-size: 14px;
+  color: var(--smr-ink-600);
+}
+
+/* ---------- 8. WHY CHOOSE US ---------- */
+.smr-why {
+  padding: 140px 0;
+  background: var(--smr-bg);
+}
+
+.smr-why-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  margin-top: 40px;
+  border-top: 1px solid var(--smr-line);
+}
+
+.smr-why-item {
+  padding: 34px 26px 34px 0;
+  border-right: 1px solid var(--smr-line);
+}
+
+.smr-why-item:last-child {
+  border-right: none;
+}
+
+.smr-why-num {
+  font-family: var(--smr-display);
+  font-size: 13px;
+  color: var(--smr-accent);
+  font-weight: 700;
+  display: block;
+  margin-bottom: 18px;
+}
+
+.smr-why-item h3 {
+  font-size: 1.05rem;
+  margin-bottom: 10px;
+}
+
+.smr-why-item p {
+  font-size: 13.5px;
+  color: var(--smr-ink-600);
+}
+
+/* ---------- 9. STORE EXPERIENCE ---------- */
+.smr-store-exp {
+  position: relative;
+  padding: 160px 0;
+  overflow: hidden;
+  background: linear-gradient(170deg, var(--smr-forest-900), #071712 80%);
+}
+
+.smr-store-exp-bg {
+  position: absolute;
+  inset: 0;
+}
+
+.smr-store-exp-glow {
+  position: absolute;
+  top: 50%;
+  left: 70%;
+  transform: translate(-50%, -50%);
+  width: 700px;
+  height: 700px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(47, 166, 110, 0.14), transparent 70%);
+}
+
+.smr-store-exp-inner {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  align-items: center;
+}
+
+.smr-store-exp-text {
+  color: var(--smr-on-dark-dim);
+  font-weight: 300;
+  max-width: 42ch;
+}
+
+.smr-store-exp-visual {
+  position: relative;
+  height: 380px;
+  perspective: 900px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.smr-capsule-3d {
+  position: relative;
+  width: 130px;
+  height: 260px;
+  transform-style: preserve-3d;
+  transition: transform 0.15s ease-out;
+}
+
+.smr-capsule-half {
+  position: absolute;
+  left: 0;
+  width: 130px;
+  height: 130px;
+  border-radius: 65px;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5), inset 0 0 40px rgba(255, 255, 255, 0.08);
+}
+
+.smr-capsule-top {
+  top: 0;
+  background: linear-gradient(150deg, #3fc687, #0f4c3a);
+  border-radius: 65px 65px 20px 20px;
+}
+
+.smr-capsule-bottom {
+  bottom: 0;
+  background: linear-gradient(150deg, #eaf3ec, #a9c0b4);
+  border-radius: 20px 20px 65px 65px;
+}
+
+.smr-capsule-shine {
+  position: absolute;
+  top: 10%;
+  left: 18%;
+  width: 30%;
+  height: 60%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), transparent);
+  border-radius: 50%;
+  filter: blur(6px);
+  pointer-events: none;
+}
+
+.smr-capsule-ring {
+  position: absolute;
+  border: 1px solid rgba(234, 243, 236, 0.14);
+  border-radius: 50%;
+}
+
+.smr-ring-a {
+  width: 320px;
+  height: 320px;
+  animation: smr-spin-cw 30s linear infinite;
+}
+
+.smr-ring-b {
+  width: 220px;
+  height: 220px;
+  border-style: dashed;
+  animation: smr-spin-ccw 24s linear infinite;
+}
+
+@keyframes smr-spin-cw {
+  from {
+    transform: rotate(0);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes smr-spin-ccw {
+  from {
+    transform: rotate(0);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+/* ---------- 10. LOCATION ---------- */
+.smr-location {
+  padding: 140px 0;
+  background: var(--smr-bg);
+}
+
+.smr-location-grid {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  gap: 40px;
+  margin-top: 40px;
+  align-items: stretch;
+}
+
+.smr-location-details {
+  background: var(--smr-surface);
+  border: 1px solid var(--smr-line);
+  border-radius: 4px;
+  padding: 38px 34px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 34px;
+}
+
+.smr-location-details address {
+  font-size: 15.5px;
+  color: var(--smr-ink-900);
+  line-height: 1.9;
+}
+
+.smr-location-details address strong {
+  font-family: var(--smr-display);
+  display: block;
+  margin-bottom: 8px;
+  font-size: 1.05rem;
+}
+
+.smr-map-frame {
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--smr-line);
+  min-height: 340px;
+  position: relative;
+}
+
+.smr-map-frame iframe {
+  width: 100%;
+  height: 100%;
+  min-height: 340px;
+  filter: grayscale(0.15) contrast(1.02);
+}
+
+/* ---------- 11. CONTACT ---------- */
+.smr-contact {
+  position: relative;
+  padding: 150px 0;
+  text-align: center;
+  overflow: hidden;
+  background: linear-gradient(170deg, var(--smr-forest-800), var(--smr-forest-900));
+}
+
+.smr-contact-bg {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 60% 50% at 50% 0%, rgba(47, 166, 110, 0.14), transparent 70%);
+}
+
+.smr-contact .smr-eyebrow {
+  justify-content: center;
+}
+
+.smr-contact-phone {
+  font-family: var(--smr-display);
+  font-weight: 800;
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  color: var(--smr-on-dark);
+  margin: 18px 0 40px;
+  letter-spacing: -0.01em;
+}
+
+.smr-contact-ctas {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* ---------- 12. FOOTER ---------- */
+.smr-footer {
+  background: var(--smr-forest-900);
+  color: var(--smr-on-dark-dim);
+  padding: 70px 0 0;
+}
+
+.smr-footer-inner {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 40px;
+  padding-bottom: 50px;
+  border-bottom: 1px solid var(--smr-on-dark-line);
+}
+
+.smr-footer-brand {
+  font-family: var(--smr-display);
+  font-weight: 800;
+  color: var(--smr-on-dark);
+  font-size: 1.1rem;
+  margin-bottom: 14px;
+}
+
+.smr-footer-col address {
+  font-size: 13.5px;
+  line-height: 1.85;
+}
+
+.smr-footer-heading {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--smr-on-dark-dim);
+  margin-bottom: 14px;
+  font-weight: 600;
+}
+
+.smr-footer-col > a {
+  font-size: 15px;
+  color: var(--smr-on-dark);
+}
+
+.smr-footer-links {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.smr-footer-links a {
+  font-size: 13.5px;
+}
+
+.smr-footer-links a:hover {
+  color: var(--smr-on-dark);
+}
+
+.smr-footer-bottom {
+  padding: 24px 6vw;
+  text-align: center;
+  font-size: 12px;
+}
+
+/* ---------- 13. BUTTONS ---------- */
+.smr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--smr-display);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 15px 30px;
+  border-radius: 2px;
+  position: relative;
+  transition: transform 0.35s var(--smr-ease-soft), box-shadow 0.35s var(--smr-ease-soft),
+    background 0.35s var(--smr-ease-soft), border-color 0.35s var(--smr-ease-soft);
+}
+
+.smr-btn-primary {
+  background: var(--smr-accent);
+  color: #06140e;
+  box-shadow: 0 10px 30px rgba(47, 166, 110, 0.28);
+}
+
+.smr-btn-primary:hover {
+  background: #38b87c;
+  box-shadow: 0 12px 40px rgba(47, 166, 110, 0.4);
+}
+
+.smr-btn-ghost,
+.smr-btn-ghost-light {
+  background: transparent;
+  border: 1px solid var(--smr-on-dark-line);
+  color: var(--smr-on-dark);
+}
+
+.smr-btn-ghost:hover,
+.smr-btn-ghost-light:hover {
+  border-color: var(--smr-accent);
+  background: rgba(234, 243, 236, 0.05);
+}
+
+/* Dark-surface variant of the primary button (used on light sections). */
+.smr-btn-forest {
+  background: var(--smr-forest-700);
+  color: var(--smr-on-dark);
+  box-shadow: 0 10px 30px rgba(15, 76, 58, 0.24);
+}
+
+.smr-btn-forest:hover {
+  background: var(--smr-forest-600);
+}
+
+/* ---------- 14. LOADER ---------- */
+.smr-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: var(--smr-forest-900);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  transition: opacity 0.5s var(--smr-ease-soft), visibility 0.5s;
+}
+
+.smr-loader.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.smr-loader-mark {
+  font-family: var(--smr-display);
+  font-weight: 700;
+  color: var(--smr-on-dark);
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+
+.smr-loader-line {
+  width: 140px;
+  height: 2px;
+  background: rgba(234, 243, 236, 0.12);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.smr-loader-line span {
+  display: block;
+  height: 100%;
+  width: 40%;
+  background: var(--smr-accent);
+  animation: smr-loader-sweep 0.9s var(--smr-ease-soft) forwards;
+}
+
+@keyframes smr-loader-sweep {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(280%);
+  }
+}
+
+/* ---------- 15. SCROLL REVEAL ---------- */
+.smr-reveal {
+  opacity: 0;
+  transform: translateY(32px);
+  transition: opacity 0.9s var(--smr-ease-soft), transform 0.9s var(--smr-ease-soft);
+}
+
+.smr-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Staggered reveal, mirroring the original .service-grid / .why-grid delays. */
+.smr-service-grid .smr-reveal:nth-child(2) {
+  transition-delay: 0.06s;
+}
+.smr-service-grid .smr-reveal:nth-child(3) {
+  transition-delay: 0.12s;
+}
+.smr-service-grid .smr-reveal:nth-child(4) {
+  transition-delay: 0.18s;
+}
+.smr-service-grid .smr-reveal:nth-child(5) {
+  transition-delay: 0.24s;
+}
+.smr-why-grid .smr-reveal:nth-child(2) {
+  transition-delay: 0.06s;
+}
+.smr-why-grid .smr-reveal:nth-child(3) {
+  transition-delay: 0.12s;
+}
+.smr-why-grid .smr-reveal:nth-child(4) {
+  transition-delay: 0.18s;
+}
+
+/* Hero staggered entrance (port of the original inline-style reveal). */
+.smr-hero-label,
+.smr-line-inner,
+.smr-hero-sub,
+.smr-hero-ctas,
+.smr-scroll-indicator {
+  transition: opacity 0.9s cubic-bezier(0.19, 1, 0.22, 1), transform 0.9s cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.smr-hero-label.is-in,
+.smr-hero-sub.is-in,
+.smr-hero-ctas.is-in,
+.smr-scroll-indicator.is-in {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.smr-line-inner.is-in {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ============================================================
+   17. SHOP CATALOGUE (storefront-only)
+   Rendered from the live GET /api/catalog response — the markup
+   below contains no hardcoded medicines.
+   ============================================================ */
+
+.smr-shop-hero {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(160deg, var(--smr-forest-900) 0%, var(--smr-forest-800) 60%, #081712 100%);
+  padding: 150px 0 70px;
+}
+
+.smr-shop-hero-title {
+  font-size: clamp(2.2rem, 5vw, 3.4rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--smr-on-dark);
+  margin-bottom: 16px;
+}
+
+.smr-shop-hero-sub {
+  color: var(--smr-on-dark-dim);
+  font-weight: 300;
+  max-width: 54ch;
+  font-size: clamp(0.98rem, 1.4vw, 1.08rem);
+}
+
+.smr-shop-body {
+  padding: 54px 0 120px;
+  background: var(--smr-bg);
+}
+
+.smr-shop-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 26px;
+}
+
+.smr-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 320px;
+  min-width: 0;
+  max-width: 520px;
+  background: var(--smr-surface);
+  border: 1px solid var(--smr-line);
+  border-radius: 2px;
+  padding: 0 16px;
+  height: 48px;
+  transition: border-color 0.3s var(--smr-ease-soft), box-shadow 0.3s var(--smr-ease-soft);
+}
+
+.smr-search:focus-within {
+  border-color: var(--smr-accent);
+  box-shadow: 0 0 0 3px rgba(47, 166, 110, 0.14);
+}
+
+.smr-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--smr-body);
+  font-size: 14.5px;
+  color: var(--smr-ink-900);
+}
+
+.smr-search input::placeholder {
+  color: var(--smr-ink-400);
+}
+
+.smr-count {
+  font-family: var(--smr-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--smr-ink-400);
+  white-space: nowrap;
+}
+
+.smr-medicine-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(258px, 1fr));
+  gap: 18px;
+}
+
+.smr-medicine-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--smr-surface);
+  border: 1px solid var(--smr-line);
+  border-radius: 4px;
+  padding: 22px 20px 20px;
+  transition: box-shadow 0.35s var(--smr-ease-soft), border-color 0.35s var(--smr-ease-soft),
+    transform 0.35s var(--smr-ease-soft);
+}
+
+.smr-medicine-card:hover {
+  border-color: var(--smr-line-strong);
+  box-shadow: 0 20px 44px rgba(14, 26, 22, 0.08);
+  transform: translateY(-3px);
+}
+
+.smr-medicine-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.smr-pill-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--smr-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--smr-forest-600);
+  background: var(--smr-accent-soft);
+  border-radius: 999px;
+  padding: 5px 11px;
+}
+
+.smr-stock {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.smr-stock-in {
+  color: var(--smr-forest-600);
+}
+
+.smr-stock-out {
+  color: var(--smr-ink-400);
+}
+
+.smr-medicine-name {
+  font-size: 1rem;
+  line-height: 1.35;
+  margin-bottom: 6px;
+  word-break: break-word;
+}
+
+.smr-medicine-maker {
+  font-size: 12.5px;
+  color: var(--smr-ink-400);
+  margin-bottom: 16px;
+  min-height: 18px;
+}
+
+.smr-medicine-foot {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--smr-line);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.smr-price {
+  font-family: var(--smr-display);
+  font-size: 1.24rem;
+  font-weight: 800;
+  color: var(--smr-ink-900);
+  line-height: 1.15;
+}
+
+.smr-price-was {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--smr-ink-400);
+  text-decoration: line-through;
+}
+
+.smr-off {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--smr-forest-600);
+}
+
+.smr-pack {
+  display: block;
+  font-size: 11.5px;
+  color: var(--smr-ink-400);
+  margin-top: 4px;
+}
+
+/* Storefront-native add-to-cart button (mirrors the ERP AddToCartButton
+   states but styled with the Shree Mayur Medical identity). */
+.smr-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--smr-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 10px 16px;
+  border-radius: 2px;
+  background: var(--smr-forest-700);
+  color: var(--smr-on-dark);
+  transition: background 0.3s var(--smr-ease-soft), transform 0.3s var(--smr-ease-soft);
+  white-space: nowrap;
+}
+
+.smr-add:hover:not(:disabled) {
+  background: var(--smr-forest-600);
+  transform: translateY(-1px);
+}
+
+.smr-add:disabled {
+  cursor: not-allowed;
+  background: var(--smr-bg-alt);
+  color: var(--smr-ink-400);
+  box-shadow: inset 0 0 0 1px var(--smr-line);
+}
+
+.smr-add.is-added {
+  background: var(--smr-accent);
+  color: #06140e;
+}
+
+.smr-add svg {
+  width: 14px;
+  height: 14px;
+}
+
+.smr-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 40px;
+  flex-wrap: wrap;
+}
+
+.smr-page-btn {
+  min-width: 42px;
+  height: 42px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--smr-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--smr-ink-600);
+  background: var(--smr-surface);
+  border: 1px solid var(--smr-line);
+  border-radius: 2px;
+  transition: border-color 0.3s var(--smr-ease-soft), color 0.3s var(--smr-ease-soft),
+    background 0.3s var(--smr-ease-soft);
+}
+
+.smr-page-btn:hover:not(:disabled) {
+  border-color: var(--smr-accent);
+  color: var(--smr-forest-700);
+}
+
+.smr-page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.smr-page-btn.is-current {
+  background: var(--smr-forest-700);
+  border-color: var(--smr-forest-700);
+  color: var(--smr-on-dark);
+}
+
+.smr-page-status {
+  font-size: 13px;
+  color: var(--smr-ink-400);
+  font-family: var(--smr-display);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Shop states: loading skeleton, empty, error, sign-in gate. */
+.smr-state {
+  border: 1px dashed var(--smr-line-strong);
+  border-radius: 4px;
+  background: var(--smr-surface);
+  padding: 60px 32px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.smr-state-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--smr-accent-soft);
+  color: var(--smr-forest-700);
+  margin-bottom: 4px;
+}
+
+.smr-state h2 {
+  font-size: 1.2rem;
+}
+
+.smr-state p {
+  font-size: 14px;
+  color: var(--smr-ink-600);
+  max-width: 46ch;
+}
+
+.smr-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(258px, 1fr));
+  gap: 18px;
+}
+
+.smr-skeleton {
+  height: 196px;
+  border-radius: 4px;
+  border: 1px solid var(--smr-line);
+  background: linear-gradient(100deg, var(--smr-bg-alt) 30%, #f4f7f4 50%, var(--smr-bg-alt) 70%);
+  background-size: 220% 100%;
+  animation: smr-skeleton-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes smr-skeleton-sweep {
+  from {
+    background-position: 140% 0;
+  }
+  to {
+    background-position: -40% 0;
+  }
+}
+
+/* ---------- 18. RESPONSIVE (ported breakpoints) ---------- */
+@media (max-width: 980px) {
+  .smr-about-grid {
+    grid-template-columns: 1fr;
+    gap: 30px;
+  }
+  .smr-why-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .smr-why-item {
+    border-right: none;
+    border-bottom: 1px solid var(--smr-line);
+  }
+  .smr-service-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .smr-store-exp-inner {
+    grid-template-columns: 1fr;
+  }
+  .smr-store-exp-visual {
+    height: 300px;
+    order: -1;
+  }
+  .smr-location-grid {
+    grid-template-columns: 1fr;
+  }
+  .smr-footer-inner {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .smr-nav-links {
+    display: none;
+  }
+  .smr-nav-toggle {
+    display: flex;
+  }
+  .smr-hero-stage {
+    opacity: 0.5;
+  }
+  .smr-service-grid {
+    grid-template-columns: 1fr;
+  }
+  .smr-footer-inner {
+    grid-template-columns: 1fr;
+    gap: 30px;
+  }
+  .smr-section-title {
+    max-width: none;
+  }
+  .smr-hero,
+  .smr-about,
+  .smr-services,
+  .smr-why,
+  .smr-location {
+    padding-top: 96px;
+    padding-bottom: 96px;
+  }
+  .smr-store-exp,
+  .smr-contact {
+    padding-top: 110px;
+    padding-bottom: 110px;
+  }
+  .smr-nav-cta {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .smr-medicine-grid,
+  .smr-skeleton-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- 19. REDUCED MOTION ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .smr *,
+  .smr *::before,
+  .smr *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .smr-hero-stage {
+    display: none;
+  }
+  /* Content must never stay invisible when motion is suppressed. */
+  .smr-reveal,
+  .smr-hero-label,
+  .smr-line-inner,
+  .smr-hero-sub,
+  .smr-hero-ctas,
+  .smr-scroll-indicator {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
